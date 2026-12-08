@@ -8,6 +8,13 @@ const Appointment = require('./models/Appointment');
 
 const MONGO_URI = process.env.MONGO_URI || 'mongodb://127.0.0.1:27017/medislot_exam';
 
+const DOCTOR_IDS = {
+  aarti: new mongoose.Types.ObjectId('66f000000000000000000101'),
+  rohan: new mongoose.Types.ObjectId('66f000000000000000000102'),
+  priya: new mongoose.Types.ObjectId('66f000000000000000000103'),
+  vikram: new mongoose.Types.ObjectId('66f000000000000000000104'),
+};
+
 async function seed() {
   try {
     await mongoose.connect(MONGO_URI);
@@ -21,24 +28,28 @@ async function seed() {
 
     const doctors = await Doctor.insertMany([
       {
+        _id: DOCTOR_IDS.aarti,
         name: 'Dr. Aarti Mehta',
         specialization: 'Cardiology',
         consultationFee: 800,
         isAvailable: true,
       },
       {
+        _id: DOCTOR_IDS.rohan,
         name: 'Dr. Rohan Patel',
         specialization: 'Orthopedics',
         consultationFee: 600,
         isAvailable: true,
       },
       {
+        _id: DOCTOR_IDS.priya,
         name: 'Dr. Priya Shah',
         specialization: 'Dermatology',
         consultationFee: 500,
         isAvailable: true,
       },
       {
+        _id: DOCTOR_IDS.vikram,
         name: 'Dr. Vikram Joshi',
         specialization: 'Neurology',
         consultationFee: 1200,
@@ -47,9 +58,18 @@ async function seed() {
     ]);
 
     const [aarti, rohan, priya] = doctors;
-    const [patientPassword, doctorPassword] = await Promise.all([
+    const [
+      patientPassword,
+      aartiPassword,
+      rohanPassword,
+      priyaPassword,
+      vikramPassword,
+    ] = await Promise.all([
       bcrypt.hash('Patient@123', 10),
       bcrypt.hash('Doctor@123', 10),
+      bcrypt.hash('Rohan@123', 10),
+      bcrypt.hash('Priya@123', 10),
+      bcrypt.hash('Vikram@123', 10),
     ]);
 
     const users = await User.insertMany([
@@ -63,8 +83,29 @@ async function seed() {
       {
         name: 'Dr. Aarti Mehta',
         email: 'doctor@medislot.com',
-        password: doctorPassword,
+        password: aartiPassword,
         phone: '9876501234',
+        role: 'doctor',
+      },
+      {
+        name: 'Dr. Rohan Patel',
+        email: 'rohan.patel@medislot.com',
+        password: rohanPassword,
+        phone: '9876501235',
+        role: 'doctor',
+      },
+      {
+        name: 'Dr. Priya Shah',
+        email: 'priya.shah@medislot.com',
+        password: priyaPassword,
+        phone: '9876501236',
+        role: 'doctor',
+      },
+      {
+        name: 'Dr. Vikram Joshi',
+        email: 'vikram.joshi@medislot.com',
+        password: vikramPassword,
+        phone: '9876501237',
         role: 'doctor',
       },
     ]);
@@ -108,7 +149,7 @@ async function seed() {
       },
     ]);
 
-    console.log('Seeded doctors:', doctors.length);
+    console.log('Seeded doctors:', doctors.map((d) => `${d.name} (${d._id})`).join(', '));
     console.log('Seeded users:', users.map((u) => `${u.email} (${u.role})`).join(', '));
     console.log('Seeded appointments:', appointments.map((a) => a.appointmentNo).join(', '));
   } finally {

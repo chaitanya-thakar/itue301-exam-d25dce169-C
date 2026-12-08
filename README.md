@@ -76,11 +76,20 @@ npm install
 npm run dev       # Starts Vite dev server on http://localhost:5173
 ```
 
-### Seeded Demo Accounts
-| Role | Email | Password |
-| :--- | :--- | :--- |
-| **Patient** | `patient@medislot.com` | `Patient@123` |
-| **Doctor** | `doctor@medislot.com` | `Doctor@123` |
+### Seeded Demo Accounts & Doctor Directory
+
+#### Patient Account
+| Name | Role | Email | Password |
+| :--- | :--- | :--- | :--- |
+| Chaitanya Thakar | `patient` | `patient@medislot.com` | `Patient@123` |
+
+#### Listed Doctors (MongoDB IDs + Login Credentials)
+| Doctor ID (`_id`) | Name | Specialization | Fee (In-Person / Video) | Available | Login Email | Password |
+| :--- | :--- | :--- | :--- | :--- | :--- | :--- |
+| `66f000000000000000000101` | Dr. Aarti Mehta | Cardiology | ₹800 / ₹640 | `true` | `doctor@medislot.com` | `Doctor@123` |
+| `66f000000000000000000102` | Dr. Rohan Patel | Orthopedics | ₹600 / ₹480 | `true` | `rohan.patel@medislot.com` | `Rohan@123` |
+| `66f000000000000000000103` | Dr. Priya Shah | Dermatology | ₹500 / ₹400 | `true` | `priya.shah@medislot.com` | `Priya@123` |
+| `66f000000000000000000104` | Dr. Vikram Joshi | Neurology | ₹1200 / ₹960 | `false` | `vikram.joshi@medislot.com` | `Vikram@123` |
 
 ---
 
