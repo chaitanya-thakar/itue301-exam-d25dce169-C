@@ -481,13 +481,13 @@ export default function LoginPage() {
                 are always 20% less.
               </p>
             </div>
-            <p className="section-note">
+            <div className="section-note">
               {doctorsLoading ? (
                 <Skeleton width={180} height={12} />
               ) : (
                 `${doctors.length} specialists • ${availableCount} available now`
               )}
-            </p>
+            </div>
           </div>
           {doctorsLoading ? (
             <div className="doctor-grid" aria-label="Loading doctors">
