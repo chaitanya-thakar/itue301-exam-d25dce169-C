@@ -1,30 +1,23 @@
-const STATUS_COLORS = {
-  booked: {
-    backgroundColor: '#dbeafe',
-    color: '#1d4ed8',
-    borderColor: '#bfdbfe',
-  },
-  'checked-in': {
-    backgroundColor: '#ccfbf1',
-    color: '#0f766e',
-    borderColor: '#99f6e4',
-  },
-  'in-consultation': {
-    backgroundColor: '#ffedd5',
-    color: '#c2410c',
-    borderColor: '#fed7aa',
-  },
-  completed: {
-    backgroundColor: '#dcfce7',
-    color: '#15803d',
-    borderColor: '#bbf7d0',
-  },
-  cancelled: {
-    backgroundColor: '#f1f5f9',
-    color: '#475569',
-    borderColor: '#cbd5e1',
-  },
+const STATUS = {
+  booked: { bg: '#dbeafe', fg: '#1e40af', dot: '#2563eb', label: 'Booked' },
+  'checked-in': { bg: '#ccfbf1', fg: '#115e59', dot: '#0d9488', label: 'Checked in' },
+  'in-consultation': { bg: '#fef3c7', fg: '#92400e', dot: '#d97706', label: 'In consultation' },
+  completed: { bg: '#dcfce7', fg: '#166534', dot: '#16a34a', label: 'Completed' },
+  cancelled: { bg: '#e5e7eb', fg: '#374151', dot: '#6b7280', label: 'Cancelled' },
 };
+
+const VIDEO_JOINABLE = ['booked', 'checked-in', 'in-consultation'];
+
+function initials(name) {
+  return (name || '?')
+    .replace(/^Dr\.?\s+/i, '')
+    .split(' ')
+    .map((w) => w[0])
+    .filter(Boolean)
+    .slice(0, 2)
+    .join('')
+    .toUpperCase();
+}
 
 function formatDateUTC(value) {
   if (!value) return '—';
@@ -36,8 +29,7 @@ function formatDateUTC(value) {
   }
   const day = String(parsed.getUTCDate()).padStart(2, '0');
   const month = String(parsed.getUTCMonth() + 1).padStart(2, '0');
-  const year = parsed.getUTCFullYear();
-  return `${day}/${month}/${year}`;
+  return `${day}/${month}/${parsed.getUTCFullYear()}`;
 }
 
 export default function AppointmentCard({
@@ -54,90 +46,109 @@ export default function AppointmentCard({
   transactionId,
   onJoinVideo,
 }) {
-  const statusStyle = STATUS_COLORS[status] || STATUS_COLORS.cancelled;
+  const c = STATUS[status] || STATUS.booked;
   const formattedDate = formatDateUTC(date);
+  const isVideo = visitType === 'video';
   const canJoinVideo =
-    visitType === 'video' &&
-    ['booked', 'checked-in', 'in-consultation'].includes(status) &&
-    typeof onJoinVideo === 'function';
+    isVideo && VIDEO_JOINABLE.includes(status) && typeof onJoinVideo === 'function';
+  const isCancelled = status === 'cancelled';
 
   return (
-    <article className="appointment-card" aria-label={`Appointment ${appointmentNo}`}>
-      <div className="appointment-card-header">
+    <article
+      className={`card appointment-card${isCancelled ? ' cancelled' : ''}`}
+      aria-label={`Appointment ${appointmentNo}`}
+    >
+      <div className="card-head">
+        <span className="doc-avatar" aria-hidden="true">
+          {initials(doctorName)}
+        </span>
         <div>
-          <span className="appointment-no">{appointmentNo}</span>
-          <h2 className="appointment-doctor">{doctorName}</h2>
-          {specialization && (
-            <p className="page-subtitle" style={{ fontSize: '0.82rem', marginTop: '0.15rem' }}>
-              {specialization}
-            </p>
-          )}
+          <strong>{doctorName}</strong>
+          <div className="muted small">
+            {specialization || 'General consultation'} • {appointmentNo}
+          </div>
         </div>
-
-        <div className="appointment-badges">
-          {visitType === 'video' && <span className="video-tag">VIDEO</span>}
-          {paymentStatus === 'paid' && (
-            <span className="paid-tag" title={transactionId ? `Txn: ${transactionId}` : 'Paid'}>
-              PAID
-            </span>
-          )}
-          <span className="status-badge" style={statusStyle}>
-            {status}
+        <span style={{ flex: 1 }} />
+        <span className="pill" style={{ background: c.bg, color: c.fg }}>
+          <span className="pill-dot" style={{ background: c.dot }} />
+          {c.label}
+        </span>
+      </div>
+      <div className="appt-grid">
+        <div className="appt-cell">
+          <span className="appt-icon" aria-hidden="true">
+            📅
           </span>
+          <div>
+            <span className="label">Date</span>
+            <b>{formattedDate}</b>
+          </div>
+        </div>
+        <div className="appt-cell">
+          <span className="appt-icon" aria-hidden="true">
+            🕐
+          </span>
+          <div>
+            <span className="label">Time</span>
+            <b>{timeSlot}</b>
+            <span className="sub">30 min slot</span>
+          </div>
+        </div>
+        <div className="appt-cell">
+          <span className="appt-icon amber" aria-hidden="true">
+            ₹
+          </span>
+          <div>
+            <span className="label">{paymentStatus === 'paid' ? 'Fee paid' : 'Fee'}</span>
+            <b>
+              ₹{fee}{' '}
+              {paymentStatus === 'paid' && <span className="paid-tag">✓ PAID</span>}
+              {paymentStatus === 'failed' && <span className="failed-tag">⚠ PAYMENT FAILED</span>}
+            </b>
+            {paymentStatus === 'paid' && transactionId && (
+              <span className="sub">Txn {transactionId}</span>
+            )}
+          </div>
+        </div>
+        <div className="appt-cell">
+          <span className={`appt-icon${isVideo ? ' violet' : ''}`} aria-hidden="true">
+            {isVideo ? '📹' : '📍'}
+          </span>
+          <div>
+            <span className="label">Visit</span>
+            <b style={{ textTransform: 'capitalize' }}>
+              {visitType}
+              {isVideo && (
+                <span className="video-tag" style={{ marginLeft: 6 }}>
+                  VIDEO
+                </span>
+              )}
+            </b>
+          </div>
         </div>
       </div>
-
-      <div className="appointment-meta">
-        <div className="meta-item">
-          <span className="meta-label">Date</span>
-          <span className="meta-value">{formattedDate}</span>
-        </div>
-        <div className="meta-item">
-          <span className="meta-label">Time Slot</span>
-          <span className="meta-value">{timeSlot}</span>
-        </div>
-        <div className="meta-item">
-          <span className="meta-label">Visit Type</span>
-          <span className="meta-value">
-            {visitType === 'video' ? 'Video Consultation' : 'In-Person'}
-          </span>
-        </div>
-        <div className="meta-item">
-          <span className="meta-label">Status</span>
-          <span className="meta-value">{status}</span>
-        </div>
-      </div>
-
-      <div className="appointment-card-footer">
-        <div style={{ display: 'flex', flexDirection: 'column', gap: '0.15rem' }}>
-          <span className="fee-display">₹{fee}</span>
-          {transactionId && (
-            <span className="meta-label" style={{ fontSize: '0.72rem' }}>
-              Ref: {transactionId}
-            </span>
-          )}
-        </div>
-        <div className="appointment-card-actions">
+      {(canJoinVideo || (status === 'booked' && typeof onCancel === 'function')) && (
+        <div className="appt-actions">
           {canJoinVideo && (
             <button
               type="button"
-              className="btn btn-primary btn-sm"
-              onClick={onJoinVideo}
+              className="btn btn-video"
+              onClick={() => onJoinVideo(appointmentNo)}
             >
-              Join Video Call
+              📹 Join video call
             </button>
           )}
           {status === 'booked' && typeof onCancel === 'function' && (
             <button
               type="button"
-              className="btn btn-danger-outline"
+              className="btn btn-cancel"
               onClick={() => onCancel(appointmentNo)}
             >
-              Cancel
+              ✕ Cancel
             </button>
           )}
         </div>
-      </div>
+      )}
     </article>
   );
 }

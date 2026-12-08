@@ -1,6 +1,8 @@
 import { useEffect, useState } from 'react';
-import { useNavigate } from 'react-router-dom';
-import VideoCallModal from '../components/VideoCallModal';
+import { Navigate, useNavigate } from 'react-router-dom';
+import AppointmentCard from '../components/AppointmentCard';
+import { AppointmentCardSkeleton, Skeleton } from '../components/Skeleton';
+import VideoCallPopup from '../components/VideoCallPopup';
 import { useAuth } from '../context/AuthContext';
 import {
   getDoctorAppointments,
@@ -9,98 +11,94 @@ import {
   updateAppointmentStatus,
 } from '../services/api';
 
-const WORKFLOW_STEPS = [
-  'booked',
-  'checked-in',
-  'in-consultation',
-  'completed',
-];
-
-const STATUS_FILTER_OPTIONS = [
-  'All',
-  'booked',
-  'checked-in',
-  'in-consultation',
-  'completed',
-  'cancelled',
-];
-
-const NEXT_STATUS_ACTION = {
-  booked: { next: 'checked-in', label: 'Check In' },
-  'checked-in': { next: 'in-consultation', label: 'Start Consultation' },
-  'in-consultation': { next: 'completed', label: 'Complete Visit' },
+const NEXT_STATUS = {
+  booked: 'checked-in',
+  'checked-in': 'in-consultation',
+  'in-consultation': 'completed',
 };
-
-const STATUS_COLORS = {
-  booked: { backgroundColor: '#dbeafe', color: '#1d4ed8', borderColor: '#bfdbfe' },
-  'checked-in': { backgroundColor: '#ccfbf1', color: '#0f766e', borderColor: '#99f6e4' },
-  'in-consultation': { backgroundColor: '#ffedd5', color: '#c2410c', borderColor: '#fed7aa' },
-  completed: { backgroundColor: '#dcfce7', color: '#15803d', borderColor: '#bbf7d0' },
-  cancelled: { backgroundColor: '#f1f5f9', color: '#475569', borderColor: '#cbd5e1' },
-};
-
-function formatDateUTC(value) {
-  if (!value) return '—';
-  const parsed = new Date(value);
-  if (Number.isNaN(parsed.getTime())) return String(value);
-  const day = String(parsed.getUTCDate()).padStart(2, '0');
-  const month = String(parsed.getUTCMonth() + 1).padStart(2, '0');
-  const year = parsed.getUTCFullYear();
-  return `${day}/${month}/${year}`;
-}
+const VIDEO_JOINABLE = ['booked', 'checked-in', 'in-consultation'];
+const RAIL_STEPS = ['Booked', 'Checked-in', 'In consultation', 'Completed'];
+const RAIL_COLOURS = ['#2563eb', '#0d9488', '#d97706', '#16a34a'];
 
 export default function DoctorPanel() {
-  const { user, token, logout } = useAuth();
+  const { role, user, token, logout } = useAuth();
   const navigate = useNavigate();
 
   const [doctorProfile, setDoctorProfile] = useState(null);
   const [appointments, setAppointments] = useState([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
+  const [advancingId, setAdvancingId] = useState(null);
   const [togglingAvailability, setTogglingAvailability] = useState(false);
-  const [updatingApptId, setUpdatingApptId] = useState('');
-  const [statusFilter, setStatusFilter] = useState('All');
-  const [reloadTick, setReloadTick] = useState(0);
   const [videoAppt, setVideoAppt] = useState(null);
 
   useEffect(() => {
-    let active = true;
-
-    async function loadDoctorData() {
+    if (role !== 'doctor') return;
+    let cancelled = false;
+    async function load() {
       setLoading(true);
       setError('');
       try {
         const res = await getDoctorAppointments(token);
-        if (!active) return;
-        setDoctorProfile(res?.doctor || null);
-        setAppointments(Array.isArray(res?.appointments) ? res.appointments : []);
+        if (!cancelled) {
+          setDoctorProfile(res?.doctor || null);
+          setAppointments(Array.isArray(res?.appointments) ? res.appointments : []);
+        }
       } catch (err) {
-        if (!active) return;
         if (err.status === 401) {
           logout();
-          navigate('/');
+          navigate('/', { replace: true });
           return;
         }
-        setError(err.message || 'Unable to load your appointments.');
+        if (!cancelled) setError(err.message || 'Could not load your appointments.');
       } finally {
-        if (active) {
-          setLoading(false);
-        }
+        if (!cancelled) setLoading(false);
       }
     }
-
-    loadDoctorData();
-
+    load();
     return () => {
-      active = false;
+      cancelled = true;
     };
-  }, [token, logout, navigate, reloadTick]);
+  }, [role, token, logout, navigate]);
 
-  const handleToggleAvailability = async () => {
-    if (!doctorProfile || togglingAvailability) return;
+  async function handleAdvance(id, currentStatus) {
+    const next = NEXT_STATUS[currentStatus];
+    if (!next) return;
+    setAdvancingId(id);
+    setError('');
+    try {
+      const res = await updateAppointmentStatus(id, next, token);
+      const updated = res?.appointment || res?.data || res;
+      setAppointments((prev) =>
+        prev.map((a) =>
+          a._id === id
+            ? {
+                ...a,
+                ...updated,
+                patientId:
+                  updated?.patientId && typeof updated.patientId === 'object'
+                    ? updated.patientId
+                    : a.patientId,
+              }
+            : a
+        )
+      );
+    } catch (err) {
+      if (err.status === 401) {
+        logout();
+        navigate('/', { replace: true });
+        return;
+      }
+      setError(err.message || 'Could not update the visit.');
+    } finally {
+      setAdvancingId(null);
+    }
+  }
+
+  async function handleToggleAvailability() {
+    if (!doctorProfile?._id || togglingAvailability) return;
     setTogglingAvailability(true);
     setError('');
-
     try {
       const res = await toggleDoctorAvailability(
         doctorProfile._id,
@@ -112,301 +110,257 @@ export default function DoctorPanel() {
         ...prev,
         ...updated,
         isAvailable:
-          typeof updated?.isAvailable === 'boolean'
-            ? updated.isAvailable
-            : !prev.isAvailable,
+          typeof updated?.isAvailable === 'boolean' ? updated.isAvailable : !prev.isAvailable,
       }));
     } catch (err) {
       if (err.status === 401) {
         logout();
-        navigate('/');
+        navigate('/', { replace: true });
         return;
       }
-      setError(err.message || 'Failed to update availability.');
+      setError(err.message || 'Could not update your availability.');
     } finally {
       setTogglingAvailability(false);
     }
-  };
+  }
 
-  const handleAdvanceStatus = async (appointment, nextStatus) => {
-    if (updatingApptId === appointment._id) return;
-    setUpdatingApptId(appointment._id);
-    setError('');
+  function handleJoinVideo(appointment) {
+    const patientName = appointment.patientId?.name || 'Patient';
+    setVideoAppt({
+      _id: appointment._id,
+      appointmentNo: appointment.appointmentNo,
+      personLabel: 'Patient',
+      personName: patientName,
+      personSub: appointment.patientId?.phone || 'Patient visit',
+      date: appointment.date,
+      timeSlot: appointment.timeSlot,
+      fee: appointment.fee,
+      paymentStatus: appointment.paymentStatus,
+    });
+  }
 
-    try {
-      const res = await updateAppointmentStatus(appointment._id, nextStatus, token);
-      const updated = res?.appointment || res?.data || res;
+  async function requestVideoToken() {
+    if (!videoAppt) throw new Error('Video is not available for this appointment yet.');
+    const body = await getVideoToken(videoAppt._id, token);
+    if (!body?.token) throw new Error(body?.message || 'Video is not available for this appointment yet.');
+    return {
+      token: body.token,
+      appId: body.appId,
+      roomId: body.roomId || videoAppt.appointmentNo,
+      userID: body.userID || body.userId || user?.id,
+    };
+  }
 
-      setAppointments((prev) =>
-        prev.map((item) =>
-          item._id === appointment._id
-            ? {
-                ...item,
-                ...updated,
-                patientId:
-                  updated?.patientId && typeof updated.patientId === 'object'
-                    ? updated.patientId
-                    : item.patientId,
-              }
-            : item
-        )
-      );
-    } catch (err) {
-      if (err.status === 401) {
-        logout();
-        navigate('/');
-        return;
-      }
-      setError(err.message || 'Failed to update appointment status.');
-    } finally {
-      setUpdatingApptId('');
-    }
-  };
+  if (role !== 'doctor') {
+    return <Navigate to="/my-appointments" replace />;
+  }
 
-  const activeCount = appointments.filter(
-    (a) => a.status !== 'completed' && a.status !== 'cancelled'
-  ).length;
-  const completedCount = appointments.filter((a) => a.status === 'completed').length;
-  const filteredAppointments = appointments.filter(
-    (a) => statusFilter === 'All' || a.status === statusFilter
-  );
+  const waiting = appointments.filter((a) => a.status === 'booked').length;
+  const inRoom = appointments.filter((a) => a.status === 'in-consultation').length;
+  const done = appointments.filter((a) => a.status === 'completed').length;
 
   return (
-    <section aria-labelledby="doctor-panel-heading">
-      <div className="page-header">
-        <div>
-          <h1 id="doctor-panel-heading" className="page-title">
-            Doctor Panel
-          </h1>
-          <p className="page-subtitle">
-            {doctorProfile
-              ? `${doctorProfile.name} (${doctorProfile.specialization}) — Your patients and availability.`
-              : `Signed in as ${user?.name || user?.email || 'Doctor'} — Consultation queue.`}
+    <main className="page">
+      <section style={{ maxWidth: 960, margin: '0 auto', display: 'grid', gap: 24 }}>
+        {error && (
+          <p className="error" role="alert">
+            {error}
           </p>
+        )}
+
+        <div className="page-head">
+          <div>
+            <h1 style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+              <span className="panel-icon">🩺</span> Doctor Panel
+            </h1>
+            <p style={{ maxWidth: 560 }}>
+              Move your own patients through their visit, one step at a time — booked → checked-in
+              → in-consultation → completed. For privacy, you only ever see your own patients here.
+            </p>
+          </div>
+          <div className="panel-counts">
+            {loading ? (
+              [0, 1, 2].map((n) => (
+                <div key={n} className="card panel-count">
+                  <Skeleton width={40} height={18} style={{ margin: '0 auto' }} />
+                  <Skeleton width={52} height={11} style={{ margin: '6px auto 0' }} />
+                </div>
+              ))
+            ) : (
+              <>
+                <div className="card panel-count">
+                  <b>👥 {waiting}</b>
+                  <span>Waiting</span>
+                </div>
+                <div className="card panel-count">
+                  <b>🩺 {inRoom}</b>
+                  <span>In room</span>
+                </div>
+                <div className="card panel-count">
+                  <b>✓ {done}</b>
+                  <span>Done</span>
+                </div>
+              </>
+            )}
+          </div>
         </div>
 
-        <button
-          type="button"
-          className="btn btn-secondary btn-sm"
-          onClick={() => setReloadTick((n) => n + 1)}
-          disabled={loading}
-        >
-          {loading ? 'Refreshing...' : 'Refresh Queue'}
-        </button>
-      </div>
-
-      <div className="card" style={{ marginBottom: '1.5rem' }}>
-        <h2 style={{ marginTop: 0, fontSize: '1.1rem' }}>
-          Consultation Status Workflow
-        </h2>
-        <p className="page-subtitle">
-          Standard clinical appointment progression pipeline:
-        </p>
-
-        <div className="workflow-steps" aria-label="Appointment status workflow">
-          {WORKFLOW_STEPS.map((step, index) => (
-            <span
-              key={step}
-              style={{ display: 'inline-flex', alignItems: 'center', gap: '0.6rem' }}
-            >
-              <span className="workflow-step">{step}</span>
-              {index < WORKFLOW_STEPS.length - 1 && (
-                <span className="workflow-arrow" aria-hidden="true">
-                  →
+        <div className="card progress-rail-card no-scrollbar">
+          <div className="progress-rail-steps" aria-hidden="true">
+            {RAIL_STEPS.map((s, i) => (
+              <div key={s} className="rail-step">
+                <span className="rail-num" style={{ background: RAIL_COLOURS[i] }}>
+                  {i + 1}
                 </span>
-              )}
-            </span>
-          ))}
+                <span className="rail-label">{s}</span>
+                {i < RAIL_STEPS.length - 1 && <span className="rail-line" />}
+              </div>
+            ))}
+          </div>
         </div>
-      </div>
 
-      {error && (
-        <div className="alert alert-error" role="alert" style={{ marginBottom: '1rem' }}>
-          {error}
-        </div>
-      )}
-
-      {doctorProfile && (
-        <div className="card" style={{ marginBottom: '1.5rem' }}>
-          <h2 style={{ marginTop: 0, fontSize: '1.1rem' }}>My Availability</h2>
-          <div className="doctor-row" style={{ marginTop: '0.75rem' }}>
-            <div className="doctor-row-info">
-              <h3>{doctorProfile.name}</h3>
-              <p>
-                {doctorProfile.specialization} · Fee ₹{doctorProfile.consultationFee}
-              </p>
+        <section className="card" style={{ borderRadius: 26, padding: 20 }}>
+          <h3
+            className="font-display"
+            style={{ fontWeight: 700, display: 'flex', alignItems: 'center', gap: 8 }}
+          >
+            <span style={{ color: 'var(--accent)' }}>📅</span> Your availability
+          </h3>
+          <p style={{ fontSize: 13, marginTop: 4, color: 'var(--dim)' }}>
+            Only your own profile is shown here — turn yourself off to pause your bookings for the
+            day, and patients will see you as unavailable right away.
+          </p>
+          {loading && !doctorProfile && (
+            <div className="avail-row" style={{ marginTop: 16 }}>
+              <div style={{ display: 'grid', gap: 6, flex: 1 }}>
+                <Skeleton width="45%" height={15} />
+                <Skeleton width="30%" height={12} />
+              </div>
+              <Skeleton width={52} height={30} radius={999} />
             </div>
-
-            <div style={{ display: 'flex', alignItems: 'center', gap: '0.75rem' }}>
-              <span
-                className={`availability-pill ${
-                  doctorProfile.isAvailable ? 'available' : 'unavailable'
-                }`}
-              >
-                {doctorProfile.isAvailable ? 'Available' : 'Unavailable'}
-              </span>
-
+          )}
+          {doctorProfile && (
+            <div className="avail-row" style={{ marginTop: 16 }}>
+              <div style={{ minWidth: 0 }}>
+                <p style={{ fontWeight: 700, fontSize: 14, margin: 0 }}>{doctorProfile.name}</p>
+                <p style={{ fontSize: 12, margin: '2px 0 0', color: 'var(--dim)' }}>
+                  <span
+                    style={{
+                      fontWeight: 700,
+                      color: doctorProfile.isAvailable ? 'var(--accent)' : undefined,
+                    }}
+                  >
+                    {doctorProfile.isAvailable ? 'Available' : 'Unavailable'}
+                  </span>
+                </p>
+              </div>
               <button
                 type="button"
-                className="btn btn-secondary btn-sm"
+                aria-label={doctorProfile.isAvailable ? 'Go unavailable' : 'Go available'}
+                className={`toggle-switch${doctorProfile.isAvailable ? ' on' : ''}`}
                 disabled={togglingAvailability}
                 onClick={handleToggleAvailability}
               >
-                {togglingAvailability
-                  ? 'Updating...'
-                  : doctorProfile.isAvailable
-                    ? 'Mark Unavailable'
-                    : 'Mark Available'}
+                <span className="toggle-knob" />
+                <span className="sr-only">{doctorProfile.isAvailable ? 'ON' : 'OFF'}</span>
               </button>
             </div>
-          </div>
-        </div>
-      )}
-
-      <div className="card">
-        <div className="page-header" style={{ marginBottom: '1rem' }}>
-          <div>
-            <h2 style={{ margin: 0, fontSize: '1.1rem' }}>My Patients</h2>
-            <p className="page-subtitle">
-              Total: {appointments.length} · Active Queue: {activeCount} · Completed: {completedCount}
+          )}
+          {togglingAvailability && (
+            <p className="muted small" style={{ marginTop: 8 }}>
+              Updating…
             </p>
-          </div>
+          )}
+        </section>
 
-          <div className="form-group" style={{ minWidth: '180px' }}>
-            <label htmlFor="doctor-status-filter" className="form-label">
-              Filter Queue
-            </label>
-            <select
-              id="doctor-status-filter"
-              className="form-control"
-              value={statusFilter}
-              onChange={(e) => setStatusFilter(e.target.value)}
-            >
-              {STATUS_FILTER_OPTIONS.map((opt) => (
-                <option key={opt} value={opt}>
-                  {opt}
-                </option>
+        <section>
+          <h3 className="font-display" style={{ fontWeight: 700, fontSize: 18, marginBottom: 12 }}>
+            Your appointments{' '}
+            {appointments.length > 0 && (
+              <span className="count-chip" style={{ marginLeft: 4 }}>
+                {appointments.length}
+              </span>
+            )}
+          </h3>
+          {loading && (
+            <div className="cards" style={{ marginTop: 0 }} aria-label="Loading your appointments">
+              {[0, 1, 2].map((n) => (
+                <AppointmentCardSkeleton key={n} />
               ))}
-            </select>
-          </div>
-        </div>
+            </div>
+          )}
 
-        {loading ? (
-          <div className="loading-state" role="status">
-            <div className="spinner" aria-hidden="true" />
-            <p>Loading your patient queue...</p>
-          </div>
-        ) : filteredAppointments.length === 0 ? (
-          <div className="empty-state">
-            {appointments.length === 0
-              ? 'No patients have booked appointments with you yet.'
-              : 'No patient appointments match the selected status filter.'}
-          </div>
-        ) : (
-          <div className="cards-grid">
-            {filteredAppointments.map((appt) => {
-              const statusStyle = STATUS_COLORS[appt.status] || STATUS_COLORS.cancelled;
-              const action = NEXT_STATUS_ACTION[appt.status];
-              const patient = appt.patientId || {};
+          <VideoCallPopup
+            open={Boolean(videoAppt)}
+            appointment={videoAppt}
+            userName={doctorProfile?.name || user?.name || 'Doctor'}
+            onGetToken={requestVideoToken}
+            onClose={() => setVideoAppt(null)}
+          />
 
-              return (
-                <article
-                  key={appt._id}
-                  className="appointment-card"
-                  aria-label={`Patient appointment ${appt.appointmentNo}`}
-                >
-                  <div className="appointment-card-header">
-                    <div>
-                      <span className="appointment-no">{appt.appointmentNo}</span>
-                      <h3 className="appointment-doctor">
-                        {patient.name || 'Patient'}
-                      </h3>
-                      {patient.phone && (
-                        <p className="page-subtitle" style={{ fontSize: '0.82rem', marginTop: '0.2rem' }}>
-                          {patient.phone}
-                          {patient.email ? ` · ${patient.email}` : ''}
-                        </p>
-                      )}
-                    </div>
-
-                    <div className="appointment-badges">
-                      {appt.visitType === 'video' && <span className="video-tag">VIDEO</span>}
-                      {appt.paymentStatus === 'paid' && <span className="paid-tag">PAID</span>}
-                      <span className="status-badge" style={statusStyle}>
-                        {appt.status}
-                      </span>
-                    </div>
-                  </div>
-
-                  <div className="appointment-meta">
-                    <div className="meta-item">
-                      <span className="meta-label">Date</span>
-                      <span className="meta-value">{formatDateUTC(appt.date)}</span>
-                    </div>
-                    <div className="meta-item">
-                      <span className="meta-label">Time Slot</span>
-                      <span className="meta-value">{appt.timeSlot}</span>
-                    </div>
-                    <div className="meta-item">
-                      <span className="meta-label">Visit Type</span>
-                      <span className="meta-value">
-                        {appt.visitType === 'video' ? 'Video Consultation' : 'In-Person'}
-                      </span>
-                    </div>
-                    <div className="meta-item">
-                      <span className="meta-label">Fee</span>
-                      <span className="meta-value">₹{appt.fee}</span>
-                    </div>
-                  </div>
-
-                  <div className="appointment-card-footer">
-                    <span className="meta-label">
-                      {action
-                        ? 'Next step'
-                        : appt.status === 'completed'
-                          ? 'Visit completed'
-                          : 'Cancelled by patient'}
-                    </span>
-                    <div className="appointment-card-actions">
-                      {appt.visitType === 'video' &&
-                        ['booked', 'checked-in', 'in-consultation'].includes(appt.status) && (
-                          <button
-                            type="button"
-                            className="btn btn-secondary btn-sm"
-                            onClick={() => setVideoAppt(appt)}
-                          >
-                            Join Video Call
-                          </button>
-                        )}
-                      {action && (
+          <div className="cards" style={{ marginTop: 0 }}>
+            {!loading &&
+              appointments.map((a) => {
+                const patientName = a.patientId?.name || 'Patient';
+                const next = NEXT_STATUS[a.status];
+                const canJoinVideo = a.visitType === 'video' && VIDEO_JOINABLE.includes(a.status);
+                return (
+                  <div key={a._id} style={{ display: 'grid', gap: 8 }}>
+                    <AppointmentCard
+                      appointmentNo={a.appointmentNo}
+                      doctorName={patientName}
+                      specialization="Patient visit"
+                      date={a.date}
+                      timeSlot={a.timeSlot}
+                      visitType={a.visitType}
+                      status={a.status}
+                      fee={a.fee}
+                      paymentStatus={a.paymentStatus}
+                      transactionId={a.transactionId}
+                      onJoinVideo={canJoinVideo ? () => handleJoinVideo(a) : undefined}
+                    />
+                    <div style={{ display: 'flex', alignItems: 'center', gap: 8, padding: '0 4px' }}>
+                      <p
+                        style={{
+                          fontSize: 12,
+                          fontWeight: 600,
+                          color: 'var(--dim)',
+                          flex: 1,
+                          margin: 0,
+                        }}
+                      >
+                        Patient: {patientName}
+                      </p>
+                      {next && (
                         <button
                           type="button"
-                          className="btn btn-primary btn-sm"
-                          disabled={updatingApptId === appt._id}
-                          onClick={() => handleAdvanceStatus(appt, action.next)}
+                          className="btn primary"
+                          style={{ padding: '10px 16px', borderRadius: 12, fontSize: 13 }}
+                          disabled={advancingId === a._id}
+                          onClick={() => handleAdvance(a._id, a.status)}
                         >
-                          {updatingApptId === appt._id ? 'Updating...' : action.label}
+                          {advancingId === a._id ? 'Updating…' : `Advance to ${next} →`}
                         </button>
                       )}
                     </div>
                   </div>
-                </article>
-              );
-            })}
+                );
+              })}
           </div>
-        )}
-      </div>
 
-      <VideoCallModal
-        open={Boolean(videoAppt)}
-        appointment={videoAppt}
-        personLabel="Patient"
-        personName={videoAppt?.patientId?.name || 'Patient'}
-        personSub={videoAppt?.patientId?.phone || ''}
-        userName={doctorProfile?.name || user?.name || 'Doctor'}
-        onGetToken={(id) => getVideoToken(id, token)}
-        onClose={() => setVideoAppt(null)}
-      />
-    </section>
+          {!loading && !error && appointments.length === 0 && (
+            <div className="card" style={{ borderRadius: 26, padding: 40, textAlign: 'center' }}>
+              <p className="font-display" style={{ fontWeight: 800, fontSize: 18 }}>
+                No appointments yet
+              </p>
+              <p style={{ fontSize: 14, marginTop: 4, color: 'var(--dim)' }}>
+                Patients who book with you will appear here. For privacy, you only ever see your
+                own patients in this panel.
+              </p>
+            </div>
+          )}
+        </section>
+      </section>
+    </main>
   );
 }

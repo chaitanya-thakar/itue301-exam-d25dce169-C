@@ -83,7 +83,7 @@ const appointmentSchema = new mongoose.Schema(
     paymentMethod: {
       type: String,
       enum: {
-        values: ['card', 'upi', 'cash', null],
+        values: ['card', 'upi', 'wallet', 'cash', null],
         message: 'Invalid payment method',
       },
       default: null,

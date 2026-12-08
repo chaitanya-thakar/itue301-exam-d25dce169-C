@@ -1,85 +1,69 @@
-import { Link, useLocation, useNavigate } from 'react-router-dom';
+import { Link, NavLink, useNavigate } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
 
 export default function NavBar() {
-  const { user, token, role, logout } = useAuth();
-  const location = useLocation();
+  const { user, role, logout } = useAuth();
   const navigate = useNavigate();
 
-  const handleLogout = () => {
+  function handleLogout() {
     logout();
     navigate('/');
-  };
-
-  const brandTarget = !token
-    ? '/'
-    : role === 'doctor'
-      ? '/doctor'
-      : '/my-appointments';
-
-  const isActive = (path) => (location.pathname === path ? 'nav-link active' : 'nav-link');
+  }
 
   return (
     <header className="navbar">
       <div className="navbar-inner">
-        <Link to={brandTarget} className="navbar-brand">
-          <span className="navbar-brand-mark" aria-hidden="true">
-            +
+        <Link to="/" className="brand" aria-label="MediSlot home">
+          <span className="brand-mark" aria-hidden="true">+</span>
+          <span>
+            <span className="brand-name">MediSlot</span>
+            <span className="brand-tag">CLINIC • CARE • CLARITY</span>
           </span>
-          <span>MediSlot</span>
         </Link>
-
-        <nav className="navbar-links" aria-label="Main navigation">
-          {!token && (
-            <Link to="/" className={isActive('/')}>
+        <nav className="nav-links" aria-label="Main">
+          {user ? (
+            <>
+              {role !== 'doctor' && (
+                <>
+                  <NavLink to="/book" className={({ isActive }) => (isActive ? 'active' : '')}>
+                    Book
+                  </NavLink>
+                  <NavLink
+                    to="/my-appointments"
+                    className={({ isActive }) => (isActive ? 'active' : '')}
+                  >
+                    My visits
+                  </NavLink>
+                </>
+              )}
+              {role === 'doctor' && (
+                <NavLink to="/doctor" className={({ isActive }) => (isActive ? 'active' : '')}>
+                  Doctor Panel
+                </NavLink>
+              )}
+              <span className="nav-user">{user.name ? user.name.split(' ')[0] : ''}</span>
+              <button type="button" className="btn ghost" onClick={handleLogout}>
+                Logout
+              </button>
+            </>
+          ) : (
+            <a
+              href="#auth"
+              className="btn btn-pill"
+              style={{
+                background: '#fff',
+                color: '#04201c',
+                fontWeight: 800,
+                fontSize: 14,
+                textDecoration: 'none',
+                padding: '8px 16px',
+                boxShadow: '0 2px 8px rgba(0,0,0,.2)',
+              }}
+            >
               Login
-            </Link>
-          )}
-
-          {token && role === 'patient' && (
-            <>
-              <Link to="/book" className={isActive('/book')}>
-                Book Appointment
-              </Link>
-              <Link to="/my-appointments" className={isActive('/my-appointments')}>
-                My Appointments
-              </Link>
-            </>
-          )}
-
-          {token && role === 'doctor' && (
-            <Link to="/doctor" className={isActive('/doctor')}>
-              Doctor Panel
-            </Link>
-          )}
-
-          {token && role && role !== 'patient' && role !== 'doctor' && (
-            <>
-              <Link to="/book" className={isActive('/book')}>
-                Book Appointment
-              </Link>
-              <Link to="/my-appointments" className={isActive('/my-appointments')}>
-                My Appointments
-              </Link>
-            </>
+            </a>
           )}
         </nav>
-
-        {token && (
-          <div className="navbar-user">
-            <span className="user-badge">
-              <span>{user?.name || user?.email || 'Account'}</span>
-              {role && <span className="role-pill">{role}</span>}
-            </span>
-            <button
-              type="button"
-              className="btn btn-secondary btn-sm"
-              onClick={handleLogout}
-            >
-              Logout
-            </button>
-          </div>
-        )}
       </div>
     </header>
   );

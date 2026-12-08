@@ -267,7 +267,7 @@ router.patch('/:id/status', authGuard, authorize('doctor'), async (req, res, nex
 
 const VIDEO_JOINABLE_STATUSES = ['booked', 'checked-in', 'in-consultation'];
 
-function generateZegoToken04(appId, userId, secret, effectiveTimeInSeconds = 3600) {
+function generateZegoKitToken(appId, userId, secret, roomId, userName, effectiveTimeInSeconds = 3600) {
   const ctime = Math.floor(Date.now() / 1000);
   const expire = ctime + effectiveTimeInSeconds;
   const nonce = crypto.randomInt(-2147483648, 2147483647);
@@ -291,7 +291,18 @@ function generateZegoToken04(appId, userId, secret, effectiveTimeInSeconds = 360
   const b3 = Buffer.alloc(2);
   b3.writeUInt16BE(encrypted.length, 0);
 
-  return '04' + Buffer.concat([b1, b2, Buffer.from(iv, 'utf8'), b3, encrypted]).toString('base64');
+  const token04 = '04' + Buffer.concat([b1, b2, Buffer.from(iv, 'utf8'), b3, encrypted]).toString('base64');
+  const meta = Buffer.from(
+    JSON.stringify({
+      userID: String(userId),
+      roomID: String(roomId),
+      userName: encodeURIComponent(String(userName || userId)),
+      appID: Number(appId),
+    }),
+    'utf8'
+  ).toString('base64');
+
+  return `${token04}#${meta}`;
 }
 
 router.post('/:id/pay', authGuard, authorize('patient'), async (req, res, next) => {
@@ -326,28 +337,28 @@ router.post('/:id/pay', authGuard, authorize('patient'), async (req, res, next) 
     }
 
     const { method = 'card', cardNumber, fail = false } = req.body || {};
-    if (!['card', 'upi', 'cash'].includes(method)) {
+    if (!['card', 'upi', 'wallet', 'cash'].includes(method)) {
       return res.status(400).json({
         success: false,
-        message: 'Payment method must be card, upi, or cash',
+        message: 'Payment method must be card, upi, wallet, or cash',
       });
     }
 
-    if (fail === true) {
+    const cleanCard = cardNumber !== undefined ? String(cardNumber).replace(/\s+/g, '') : '';
+    const cardDeclined = method === 'card' && cleanCard.endsWith('0002');
+
+    if (fail === true || cardDeclined) {
       appointment.paymentStatus = 'failed';
       appointment.paymentMethod = method;
       await appointment.save();
       return res.status(402).json({
         success: false,
+        paymentStatus: 'failed',
         message: 'Payment declined by demo gateway. Please retry.',
       });
     }
 
-    if (
-      method === 'card' &&
-      cardNumber !== undefined &&
-      String(cardNumber).replace(/\s+/g, '').length < 4
-    ) {
+    if (method === 'card' && cardNumber !== undefined && cleanCard.length < 4) {
       return res.status(400).json({
         success: false,
         message: 'Please enter a valid card number',
@@ -430,7 +441,16 @@ router.post('/:id/video-token', authGuard, async (req, res, next) => {
       !secret.includes('replace_with');
 
     if (hasZego) {
-      const token = generateZegoToken04(appId, req.user.id, secret);
+      const callerName = isAssignedDoctor
+        ? appointment.doctorId?.name || 'Doctor'
+        : appointment.patientId?.name || 'Patient';
+      const token = generateZegoKitToken(
+        appId,
+        req.user.id,
+        secret,
+        appointment.appointmentNo,
+        callerName
+      );
       return res.status(200).json({
         success: true,
         mode: 'zego',

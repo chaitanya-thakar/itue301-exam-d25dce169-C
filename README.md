@@ -9,6 +9,9 @@
 ![MongoDB](https://img.shields.io/badge/MongoDB-Mongoose_8-15803d?style=flat-square&logo=mongodb)
 ![JWT](https://img.shields.io/badge/Auth-JWT_%2B_bcrypt-1d4ed8?style=flat-square)
 ![NodeCache](https://img.shields.io/badge/Cache-node--cache-c2410c?style=flat-square)
+[![Live Demo](https://img.shields.io/badge/Live_Demo-medislot.pages.dev-0a7a64?style=flat-square)](https://medislot.pages.dev/my-appointments)
+
+> **Live Hosted Server (Frontend Demo):** [https://medislot.pages.dev/my-appointments](https://medislot.pages.dev/my-appointments) ([Home](https://medislot.pages.dev/))
 
 ---
 
@@ -123,9 +126,13 @@ itue301-exam-d25dce169-C/
 │   ├── src/
 │   │   ├── components/
 │   │   │   ├── AppointmentCard.jsx       # Presentational card (DD/MM/YYYY, status pill, VIDEO/PAID tags, Cancel)
+│   │   │   ├── Hero3D.jsx                # Lazy-loaded Three.js 3D medical scene (DNA helix, cross, particles)
 │   │   │   ├── NavBar.jsx                # React Router <Link> navigation
 │   │   │   ├── ProtectedRoute.jsx        # Token + role route guard
-│   │   │   └── VideoCallModal.jsx        # Interactive video consultation room (Zego / local fallback)
+│   │   │   ├── Skeleton.jsx              # Shimmer loading placeholders & button spinner
+│   │   │   └── VideoCallPopup.jsx        # Full-screen ZegoCloud OneONoneCall consultation room
+│   │   ├── utils/
+│   │   │   └── videoCall.js              # On-demand ZegoUIKitPrebuilt@2.18.5 script loader & room lifecycle
 │   │   ├── context/AuthContext.jsx       # Auth state + JWT expiry check
 │   │   ├── pages/
 │   │   │   ├── BookAppointmentPage.jsx   # Controlled form + render-derived payable fee
@@ -184,12 +191,12 @@ It maps domain resources to plural, resource-oriented URIs (`/api/v1/doctors`, `
 
 Measured with `npm run build` (`vite build`, Vite `v5.4.21`):
 
-| Build Configuration | Main JS Bundle (`dist/assets/index-*.js`) | Main JS Gzip Size | Lazy Chunk (`DoctorPanel-*.js`) |
+| Build Configuration | Main JS Bundle (`dist/assets/index-*.js`) | Main JS Gzip Size | Lazy Chunks (`React.lazy`) |
 | :--- | :--- | :--- | :--- |
 | **Before `React.lazy` (Static Import)** | `187.36 kB` (`index-uA2n3K2_.js`) | `59.52 kB` | None (bundled into main chunk) |
-| **After `React.lazy` + `Suspense`** | `197.45 kB` (`index-BQrJOq5X.js`) | `62.63 kB` | `8.27 kB` (`2.72 kB` gzip — `DoctorPanel-2nwc4LLB.js`) |
+| **After `React.lazy` + `Suspense`** | `218.92 kB` (`index-5gSKzOJz.js`) | `68.02 kB` | `7.65 kB` (`2.71 kB` gzip — `DoctorPanel-DzDEXMKz.js`) + `538.33 kB` (`Hero3D-CKKxHYOa.js`) |
 
-Code splitting extracts `DoctorPanel` into a separate `8.27 kB` chunk loaded on demand only when an authenticated `doctor` visits `/doctor`.
+Code splitting extracts `DoctorPanel` into a separate `7.65 kB` chunk loaded on demand only when an authenticated `doctor` visits `/doctor`, and keeps Three.js (`Hero3D`) isolated in its own lazy chunk.
 
 ---
 
