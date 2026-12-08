@@ -23,6 +23,7 @@ export default function MyAppointmentsPage() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
   const [actionError, setActionError] = useState('');
+  const [cancellingNo, setCancellingNo] = useState('');
 
   const [statusFilter, setStatusFilter] = useState('All');
   const [visitTypeFilter, setVisitTypeFilter] = useState('All');
@@ -61,10 +62,12 @@ export default function MyAppointmentsPage() {
   }, [token, logout, navigate]);
 
   const handleCancel = async (appointmentNo) => {
+    if (cancellingNo === appointmentNo) return;
     const target = appointments.find((appt) => appt.appointmentNo === appointmentNo);
     if (!target || !target._id) return;
 
     setActionError('');
+    setCancellingNo(appointmentNo);
 
     try {
       const res = await cancelAppointment(target._id, token);
@@ -91,6 +94,8 @@ export default function MyAppointmentsPage() {
         return;
       }
       setActionError(err.message || 'Unable to cancel appointment. Please try again.');
+    } finally {
+      setCancellingNo('');
     }
   };
 

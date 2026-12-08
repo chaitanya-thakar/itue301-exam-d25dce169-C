@@ -44,7 +44,7 @@ const parseAndNormalizeUtcDate = (rawDate) => {
     }
   }
 
-  if (!/^\d{4}-\d{2}-\d{2}/.test(dateStr) && isNaN(Date.parse(dateStr))) {
+  if (!/^\d{4}-\d{2}-\d{2}(?:$|[T\s])/.test(dateStr)) {
     return null;
   }
 

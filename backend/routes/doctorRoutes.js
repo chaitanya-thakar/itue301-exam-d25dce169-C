@@ -40,7 +40,10 @@ router.patch('/:id', authGuard, authorize('doctor'), async (req, res, next) => {
       });
     }
 
-    doctor.isAvailable = !doctor.isAvailable;
+    doctor.isAvailable =
+      typeof req.body?.isAvailable === 'boolean'
+        ? req.body.isAvailable
+        : !doctor.isAvailable;
     await doctor.save();
     cache.del(DOCTORS_CACHE_KEY);
 

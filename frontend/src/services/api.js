@@ -10,9 +10,12 @@ async function request(path, options = {}) {
   const { token, headers = {}, body, ...rest } = options;
 
   const mergedHeaders = {
-    'Content-Type': 'application/json',
     ...headers,
   };
+
+  if (body !== undefined && !mergedHeaders['Content-Type']) {
+    mergedHeaders['Content-Type'] = 'application/json';
+  }
 
   if (token) {
     mergedHeaders.Authorization = `Bearer ${token}`;

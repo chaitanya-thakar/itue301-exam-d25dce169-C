@@ -1,3 +1,4 @@
+const crypto = require('crypto');
 const express = require('express');
 const Appointment = require('../models/Appointment');
 const Doctor = require('../models/Doctor');
@@ -51,7 +52,7 @@ router.post(
       const appointmentNo =
         'MS' +
         Date.now().toString().slice(-6) +
-        Math.floor(100 + Math.random() * 900);
+        crypto.randomInt(1000, 9999);
 
       const appointment = await Appointment.create({
         appointmentNo,
@@ -71,12 +72,16 @@ router.post(
         appointment,
       });
 
-      appointmentEvents.emit('appointment-booked', {
-        appointmentNo: appointment.appointmentNo,
-        doctorName: doctor.name,
-        date: req.normalizedDate.toISOString().slice(0, 10),
-        timeSlot,
-      });
+      try {
+        appointmentEvents.emit('appointment-booked', {
+          appointmentNo: appointment.appointmentNo,
+          doctorName: doctor.name,
+          date: req.normalizedDate.toISOString().slice(0, 10),
+          timeSlot,
+        });
+      } catch (emitErr) {
+        console.error('[EVENT] Failed to emit appointment-booked:', emitErr.message);
+      }
       return undefined;
     } catch (err) {
       return next(err);
@@ -123,13 +128,22 @@ router.patch('/:id/cancel', authGuard, authorize('patient'), async (req, res, ne
       });
     }
 
-    appointment.status = 'cancelled';
-    await appointment.save();
-    await appointment.populate('doctorId', 'name specialization');
+    const updated = await Appointment.findOneAndUpdate(
+      { _id: req.params.id, patientId: req.user.id, status: 'booked' },
+      { $set: { status: 'cancelled' } },
+      { new: true }
+    ).populate('doctorId', 'name specialization');
+
+    if (!updated) {
+      return res.status(400).json({
+        success: false,
+        message: 'Only booked appointments can be cancelled',
+      });
+    }
 
     return res.status(200).json({
       success: true,
-      appointment,
+      appointment: updated,
     });
   } catch (err) {
     return next(err);
@@ -163,13 +177,22 @@ router.patch('/:id/status', authGuard, authorize('doctor'), async (req, res, nex
       });
     }
 
-    appointment.status = nextStatus;
-    await appointment.save();
-    await appointment.populate('doctorId', 'name specialization');
+    const updated = await Appointment.findOneAndUpdate(
+      { _id: req.params.id, status: appointment.status },
+      { $set: { status: nextStatus } },
+      { new: true }
+    ).populate('doctorId', 'name specialization');
+
+    if (!updated) {
+      return res.status(409).json({
+        success: false,
+        message: 'Appointment status was updated concurrently; please retry',
+      });
+    }
 
     return res.status(200).json({
       success: true,
-      appointment,
+      appointment: updated,
     });
   } catch (err) {
     return next(err);

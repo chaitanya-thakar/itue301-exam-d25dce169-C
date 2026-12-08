@@ -40,12 +40,17 @@ if (require.main === module) {
     console.error('MONGO_URI is not defined in environment variables');
     process.exit(1);
   }
+  if (!process.env.JWT_SECRET) {
+    console.error('JWT_SECRET is not defined in environment variables');
+    process.exit(1);
+  }
 
+  let server;
   mongoose
     .connect(MONGO_URI)
     .then(() => {
       console.log(`Connected to MongoDB: ${MONGO_URI}`);
-      app.listen(PORT, () => {
+      server = app.listen(PORT, () => {
         console.log(`Server running on port ${PORT}`);
       });
     })
@@ -53,6 +58,18 @@ if (require.main === module) {
       console.error('Failed to connect to MongoDB:', err.message);
       process.exit(1);
     });
+
+  const shutdown = () => {
+    if (server) {
+      server.close(() => {
+        mongoose.connection.close(false).then(() => process.exit(0));
+      });
+    } else {
+      process.exit(0);
+    }
+  };
+  process.on('SIGINT', shutdown);
+  process.on('SIGTERM', shutdown);
 }
 
 module.exports = app;
