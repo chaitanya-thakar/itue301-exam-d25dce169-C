@@ -108,6 +108,13 @@ export function getMyAppointments(token) {
   });
 }
 
+export function getDoctorAppointments(token) {
+  return request('/api/v1/appointments/doctor', {
+    method: 'GET',
+    token,
+  });
+}
+
 export function cancelAppointment(id, token) {
   return request(`/api/v1/appointments/${id}/cancel`, {
     method: 'PATCH',

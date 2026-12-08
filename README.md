@@ -166,9 +166,10 @@ itue301-exam-d25dce169-C/
 | `GET` | `/api/v1/doctors` | Public | List all doctors with `X-Cache: MISS \| HIT` header |
 | `PATCH` | `/api/v1/doctors/:id` | Doctor | Toggle/update `isAvailable` and invalidate `doctors:all` cache |
 | `POST` | `/api/v1/appointments` | Patient | Validate input, check clash, compute fee, save, emit event |
-| `GET` | `/api/v1/appointments/my` | Patient | Fetch logged-in patient bookings sorted newest-first |
+| `GET` | `/api/v1/appointments/my` | Patient | List logged-in patient bookings sorted newest-first |
+| `GET` | `/api/v1/appointments/doctor` | Doctor | List only the logged-in doctor's own patient appointments |
 | `PATCH` | `/api/v1/appointments/:id/cancel` | Owner only | Cancel a `booked` appointment (`403` if not owner) |
-| `PATCH` | `/api/v1/appointments/:id/status` | Doctor | Advance appointment to the next clinical status |
+| `PATCH` | `/api/v1/appointments/:id/status` | Doctor (assigned) | Advance own patient appointment to the next clinical status |
 
 ### Richardson Maturity Model
 This API achieves **Richardson Maturity Model Level 2**.
@@ -183,9 +184,9 @@ Measured with `npm run build` (`vite build`, Vite `v5.4.21`):
 | Build Configuration | Main JS Bundle (`dist/assets/index-*.js`) | Main JS Gzip Size | Lazy Chunk (`DoctorPanel-*.js`) |
 | :--- | :--- | :--- | :--- |
 | **Before `React.lazy` (Static Import)** | `187.36 kB` (`index-uA2n3K2_.js`) | `59.52 kB` | None (bundled into main chunk) |
-| **After `React.lazy` + `Suspense`** | `186.16 kB` (`index-BCReloFY.js`) | `59.64 kB` | `3.27 kB` (`1.30 kB` gzip — `DoctorPanel-Ckls8e5a.js`) |
+| **After `React.lazy` + `Suspense`** | `186.36 kB` (`index-14H_ZLT1.js`) | `59.68 kB` | `6.67 kB` (`2.24 kB` gzip — `DoctorPanel-DMbCNB1J.js`) |
 
-Code splitting extracts `DoctorPanel` into a separate `3.27 kB` chunk loaded on demand only when an authenticated `doctor` visits `/doctor`.
+Code splitting extracts `DoctorPanel` into a separate `6.67 kB` chunk loaded on demand only when an authenticated `doctor` visits `/doctor`.
 
 ---
 

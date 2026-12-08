@@ -26,38 +26,6 @@ async function seed() {
       User.deleteMany({}),
     ]);
 
-    const doctors = await Doctor.insertMany([
-      {
-        _id: DOCTOR_IDS.aarti,
-        name: 'Dr. Aarti Mehta',
-        specialization: 'Cardiology',
-        consultationFee: 800,
-        isAvailable: true,
-      },
-      {
-        _id: DOCTOR_IDS.rohan,
-        name: 'Dr. Rohan Patel',
-        specialization: 'Orthopedics',
-        consultationFee: 600,
-        isAvailable: true,
-      },
-      {
-        _id: DOCTOR_IDS.priya,
-        name: 'Dr. Priya Shah',
-        specialization: 'Dermatology',
-        consultationFee: 500,
-        isAvailable: true,
-      },
-      {
-        _id: DOCTOR_IDS.vikram,
-        name: 'Dr. Vikram Joshi',
-        specialization: 'Neurology',
-        consultationFee: 1200,
-        isAvailable: false,
-      },
-    ]);
-
-    const [aarti, rohan, priya] = doctors;
     const [
       patientPassword,
       aartiPassword,
@@ -110,7 +78,44 @@ async function seed() {
       },
     ]);
 
-    const patientUser = users[0];
+    const [patientUser, aartiUser, rohanUser, priyaUser, vikramUser] = users;
+
+    const doctors = await Doctor.insertMany([
+      {
+        _id: DOCTOR_IDS.aarti,
+        name: 'Dr. Aarti Mehta',
+        specialization: 'Cardiology',
+        consultationFee: 800,
+        isAvailable: true,
+        userId: aartiUser._id,
+      },
+      {
+        _id: DOCTOR_IDS.rohan,
+        name: 'Dr. Rohan Patel',
+        specialization: 'Orthopedics',
+        consultationFee: 600,
+        isAvailable: true,
+        userId: rohanUser._id,
+      },
+      {
+        _id: DOCTOR_IDS.priya,
+        name: 'Dr. Priya Shah',
+        specialization: 'Dermatology',
+        consultationFee: 500,
+        isAvailable: true,
+        userId: priyaUser._id,
+      },
+      {
+        _id: DOCTOR_IDS.vikram,
+        name: 'Dr. Vikram Joshi',
+        specialization: 'Neurology',
+        consultationFee: 1200,
+        isAvailable: false,
+        userId: vikramUser._id,
+      },
+    ]);
+
+    const [aarti, rohan, priya] = doctors;
     const now = new Date();
     const futureDate = new Date(
       Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate() + 2)
@@ -146,6 +151,26 @@ async function seed() {
         visitType: 'in-person',
         fee: 800,
         status: 'cancelled',
+      },
+      {
+        appointmentNo: 'MS20260004',
+        patientId: patientUser._id,
+        doctorId: aarti._id,
+        date: futureDate,
+        timeSlot: '12:00',
+        visitType: 'in-person',
+        fee: 800,
+        status: 'booked',
+      },
+      {
+        appointmentNo: 'MS20260005',
+        patientId: patientUser._id,
+        doctorId: aarti._id,
+        date: futureDate,
+        timeSlot: '12:30',
+        visitType: 'video',
+        fee: 640,
+        status: 'checked-in',
       },
     ]);
 

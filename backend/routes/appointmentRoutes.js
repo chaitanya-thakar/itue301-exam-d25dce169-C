@@ -2,6 +2,7 @@ const crypto = require('crypto');
 const express = require('express');
 const Appointment = require('../models/Appointment');
 const Doctor = require('../models/Doctor');
+const User = require('../models/User');
 const authGuard = require('../middleware/authGuard');
 const authorize = require('../middleware/authorize');
 const validateAppointment = require('../middleware/validateAppointment');
@@ -10,6 +11,17 @@ const appointmentEvents = require('../events/appointmentEvents');
 const router = express.Router();
 
 const STATUS_ORDER = ['booked', 'checked-in', 'in-consultation', 'completed'];
+
+async function resolveDoctorProfile(userId) {
+  let doctor = await Doctor.findOne({ userId }).lean();
+  if (doctor) return doctor;
+
+  const user = await User.findById(userId).lean();
+  if (user?.name) {
+    doctor = await Doctor.findOne({ name: user.name }).lean();
+  }
+  return doctor || null;
+}
 
 router.post(
   '/',
@@ -104,6 +116,32 @@ router.get('/my', authGuard, authorize('patient'), async (req, res, next) => {
   }
 });
 
+router.get('/doctor', authGuard, authorize('doctor'), async (req, res, next) => {
+  try {
+    const doctorProfile = await resolveDoctorProfile(req.user.id);
+    if (!doctorProfile) {
+      return res.status(200).json({
+        success: true,
+        doctor: null,
+        appointments: [],
+      });
+    }
+
+    const appointments = await Appointment.find({ doctorId: doctorProfile._id })
+      .sort({ date: -1, timeSlot: 1 })
+      .populate('patientId', 'name email phone')
+      .populate('doctorId', 'name specialization');
+
+    return res.status(200).json({
+      success: true,
+      doctor: doctorProfile,
+      appointments,
+    });
+  } catch (err) {
+    return next(err);
+  }
+});
+
 router.patch('/:id/cancel', authGuard, authorize('patient'), async (req, res, next) => {
   try {
     const appointment = await Appointment.findById(req.params.id);
@@ -152,11 +190,21 @@ router.patch('/:id/cancel', authGuard, authorize('patient'), async (req, res, ne
 
 router.patch('/:id/status', authGuard, authorize('doctor'), async (req, res, next) => {
   try {
-    const appointment = await Appointment.findById(req.params.id);
+    const [appointment, doctorProfile] = await Promise.all([
+      Appointment.findById(req.params.id),
+      resolveDoctorProfile(req.user.id),
+    ]);
     if (!appointment) {
       return res.status(404).json({
         success: false,
         message: 'Appointment not found',
+      });
+    }
+
+    if (doctorProfile && appointment.doctorId.toString() !== doctorProfile._id.toString()) {
+      return res.status(403).json({
+        success: false,
+        message: 'Forbidden: you can only update appointments assigned to you',
       });
     }
 
@@ -181,7 +229,9 @@ router.patch('/:id/status', authGuard, authorize('doctor'), async (req, res, nex
       { _id: req.params.id, status: appointment.status },
       { $set: { status: nextStatus } },
       { new: true }
-    ).populate('doctorId', 'name specialization');
+    )
+      .populate('patientId', 'name email phone')
+      .populate('doctorId', 'name specialization');
 
     if (!updated) {
       return res.status(409).json({
