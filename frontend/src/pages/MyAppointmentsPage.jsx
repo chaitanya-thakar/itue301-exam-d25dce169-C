@@ -199,7 +199,9 @@ export default function MyAppointmentsPage() {
       ) : filteredAppointments.length === 0 ? (
         <div className="empty-state">
           <p style={{ margin: '0 0 0.75rem', fontWeight: 600, color: 'var(--ms-text)' }}>
-            No appointments match the selected filters.
+            {appointments.length === 0
+              ? "You haven't booked any appointments yet."
+              : 'No appointments match the selected filters.'}
           </p>
           {appointments.length === 0 ? (
             <Link to="/book" className="btn btn-primary btn-sm">

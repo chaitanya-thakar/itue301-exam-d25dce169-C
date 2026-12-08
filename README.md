@@ -184,9 +184,9 @@ Measured with `npm run build` (`vite build`, Vite `v5.4.21`):
 | Build Configuration | Main JS Bundle (`dist/assets/index-*.js`) | Main JS Gzip Size | Lazy Chunk (`DoctorPanel-*.js`) |
 | :--- | :--- | :--- | :--- |
 | **Before `React.lazy` (Static Import)** | `187.36 kB` (`index-uA2n3K2_.js`) | `59.52 kB` | None (bundled into main chunk) |
-| **After `React.lazy` + `Suspense`** | `187.23 kB` (`index-DwgdaM9H.js`) | `59.90 kB` | `7.50 kB` (`2.50 kB` gzip — `DoctorPanel-5xdD4Du4.js`) |
+| **After `React.lazy` + `Suspense`** | `187.38 kB` (`index-Cz-JhEz2.js`) | `59.93 kB` | `7.57 kB` (`2.52 kB` gzip — `DoctorPanel-4nHrai5m.js`) |
 
-Code splitting extracts `DoctorPanel` into a separate `7.50 kB` chunk loaded on demand only when an authenticated `doctor` visits `/doctor`.
+Code splitting extracts `DoctorPanel` into a separate `7.57 kB` chunk loaded on demand only when an authenticated `doctor` visits `/doctor`.
 
 ---
 

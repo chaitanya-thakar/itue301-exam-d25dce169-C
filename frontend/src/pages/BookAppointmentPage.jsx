@@ -172,7 +172,11 @@ export default function BookAppointmentPage() {
                   id="book-doctor"
                   className="form-control"
                   value={doctorId}
-                  onChange={(e) => setDoctorId(e.target.value)}
+                  onChange={(e) => {
+                    setDoctorId(e.target.value);
+                    setSubmitError('');
+                    setBookedConfirmation(null);
+                  }}
                   required
                 >
                   {doctors.length === 0 && (
@@ -197,7 +201,11 @@ export default function BookAppointmentPage() {
                   className="form-control"
                   value={date}
                   min={today}
-                  onChange={(e) => setDate(e.target.value)}
+                  onChange={(e) => {
+                    setDate(e.target.value);
+                    setSubmitError('');
+                    setBookedConfirmation(null);
+                  }}
                   required
                 />
               </div>
@@ -210,7 +218,11 @@ export default function BookAppointmentPage() {
                   id="book-slot"
                   className="form-control"
                   value={timeSlot}
-                  onChange={(e) => setTimeSlot(e.target.value)}
+                  onChange={(e) => {
+                    setTimeSlot(e.target.value);
+                    setSubmitError('');
+                    setBookedConfirmation(null);
+                  }}
                   required
                 >
                   {TIME_SLOTS.map((slot) => (
@@ -232,7 +244,11 @@ export default function BookAppointmentPage() {
                       name="visitType"
                       value="in-person"
                       checked={visitType === 'in-person'}
-                      onChange={(e) => setVisitType(e.target.value)}
+                      onChange={(e) => {
+                        setVisitType(e.target.value);
+                        setSubmitError('');
+                        setBookedConfirmation(null);
+                      }}
                     />
                     <span>In-Person Visit</span>
                   </label>
@@ -244,7 +260,11 @@ export default function BookAppointmentPage() {
                       name="visitType"
                       value="video"
                       checked={visitType === 'video'}
-                      onChange={(e) => setVisitType(e.target.value)}
+                      onChange={(e) => {
+                        setVisitType(e.target.value);
+                        setSubmitError('');
+                        setBookedConfirmation(null);
+                      }}
                     />
                     <span>Video (20% off)</span>
                   </label>
@@ -303,6 +323,7 @@ export default function BookAppointmentPage() {
                   onClick={() => {
                     setDoctorId(doc._id);
                     setSubmitError('');
+                    setBookedConfirmation(null);
                   }}
                 >
                   <div className="doctor-row-info" style={{ textAlign: 'left' }}>

@@ -31,6 +31,13 @@ const errorHandler = (err, req, res, next) => {
     });
   }
 
+  if (err.type === 'entity.parse.failed' || err.status === 400) {
+    return res.status(400).json({
+      success: false,
+      message: 'Invalid JSON request body',
+    });
+  }
+
   if (err.statusCode) {
     return res.status(err.statusCode).json({
       success: false,

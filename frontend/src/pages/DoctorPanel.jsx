@@ -356,7 +356,13 @@ export default function DoctorPanel() {
                   </div>
 
                   <div className="appointment-card-footer">
-                    <span className="meta-label">{appt.status}</span>
+                    <span className="meta-label">
+                      {action
+                        ? 'Next step'
+                        : appt.status === 'completed'
+                          ? 'Visit completed'
+                          : 'Cancelled by patient'}
+                    </span>
                     {action && (
                       <button
                         type="button"
