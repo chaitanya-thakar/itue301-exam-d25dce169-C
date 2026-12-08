@@ -1,31 +1,111 @@
 # MediSlot — Clinic Appointment Booking System
 
-Full-stack MERN web application for **ITUE301: Advanced Web Development Frameworks (Set B)** built with **React (Vite)**, **Express.js**, and **MongoDB (Mongoose)**.
+> **ITUE301: Advanced Web Development Frameworks · Set B**  
+> Full-stack clinic appointment scheduling, doctor availability management, in-memory caching, and non-blocking event-driven reminders built on **React (Vite)**, **Express.js**, and **MongoDB (Mongoose)**.
+
+![React](https://img.shields.io/badge/React-18-0f766e?style=flat-square&logo=react)
+![Vite](https://img.shields.io/badge/Vite-5.4-0f766e?style=flat-square&logo=vite)
+![Express](https://img.shields.io/badge/Express.js-4.19-1e293b?style=flat-square&logo=express)
+![MongoDB](https://img.shields.io/badge/MongoDB-Mongoose_8-15803d?style=flat-square&logo=mongodb)
+![JWT](https://img.shields.io/badge/Auth-JWT_%2B_bcrypt-1d4ed8?style=flat-square)
+![NodeCache](https://img.shields.io/badge/Cache-node--cache-c2410c?style=flat-square)
 
 ---
 
-## 1. Project Structure
+## Architecture Overview
+
+```mermaid
+flowchart LR
+    UI["React SPA (Vite :5173)<br/>Login | Book | MyAppointments | Lazy DoctorPanel"]
+    MW["Express Pipeline (:5000)<br/>requestLogger → CORS → authGuard → authorize → validateAppointment"]
+    CACHE["node-cache<br/>key: doctors:all (60s TTL)"]
+    DB[("MongoDB<br/>users | doctors | appointments")]
+    EVT["AppointmentEvents (EventEmitter)<br/>async 2s reminderListener"]
+
+    UI -->|fetch + Bearer JWT| MW
+    MW -->|GET /doctors| CACHE
+    CACHE -->|MISS| DB
+    MW -->|CRUD & clash check| DB
+    MW -->|201 sent immediately| UI
+    MW -.->|emit appointment-booked| EVT
+```
+
+---
+
+## Quick Start (Windows 1-Click Launchers)
+
+| Script | Purpose |
+| :--- | :--- |
+| **`start.bat`** | Checks MongoDB, creates `.env` files if missing, starts Backend (`:5000`) & Frontend (`:5173`), and opens `http://localhost:5173` |
+| **`stop.bat`** | Stops processes listening on ports `5000` and `5173` and closes both dev terminal windows |
+
+> **First-time DB seed:** Before opening the app for the first time, run `cd backend && npm run seed` once to populate the 4 doctors, demo accounts, and 3 sample appointments.
+
+---
+
+## Manual Setup & Run Instructions
+
+### Prerequisites
+- **Node.js** `v18+` (verified on `v24.20.0`) and **npm**
+- **MongoDB** running locally on `127.0.0.1:27017` (or MongoDB Atlas)
+
+### 1. Environment Configuration
+1. Copy `backend/.env.example` → `backend/.env`:
+   ```env
+   PORT=5000
+   MONGO_URI=mongodb://127.0.0.1:27017/medislot_exam
+   JWT_SECRET=your_jwt_secret_here
+   ```
+2. Copy `frontend/.env.example` → `frontend/.env`:
+   ```env
+   VITE_API_URL=http://localhost:5000
+   ```
+
+### 2. Backend Setup & Seed
+```bash
+cd backend
+npm install
+npm run seed      # Seeds 4 doctors (1 unavailable), patient & doctor users, 3 appointments
+npm start         # Runs: node server.js (http://localhost:5000)
+```
+
+### 3. Frontend Setup
+```bash
+cd frontend
+npm install
+npm run dev       # Starts Vite dev server on http://localhost:5173
+```
+
+### Seeded Demo Accounts
+| Role | Email | Password |
+| :--- | :--- | :--- |
+| **Patient** | `patient@medislot.com` | `Patient@123` |
+| **Doctor** | `doctor@medislot.com` | `Doctor@123` |
+
+---
+
+## Project Structure
 
 ```text
 itue301-exam-d25dce169-C/
 ├── backend/
-│   ├── events/appointmentEvents.js
-│   ├── listeners/reminderListener.js
+│   ├── events/appointmentEvents.js       # Shared EventEmitter singleton
+│   ├── listeners/reminderListener.js     # Non-blocking 2s simulated SMS reminder
 │   ├── middleware/
-│   │   ├── authGuard.js
-│   │   ├── authorize.js
-│   │   ├── errorHandler.js
-│   │   ├── requestLogger.js
-│   │   └── validateAppointment.js
+│   │   ├── authGuard.js                  # JWT Bearer verification → req.user
+│   │   ├── authorize.js                  # Role-based access control (403)
+│   │   ├── errorHandler.js               # 404 + Mongoose Validation/11000/CastError mapper
+│   │   ├── requestLogger.js              # Global res.on('finish') latency logger
+│   │   └── validateAppointment.js        # Pre-DB ObjectId, UTC date, slot, visitType checks
 │   ├── models/
-│   │   ├── Appointment.js
-│   │   ├── Doctor.js
-│   │   └── User.js
+│   │   ├── Appointment.js                # Compound indexes + status/slot/visitType enums
+│   │   ├── Doctor.js                     # Fee bounds (100–5000) + isAvailable flag
+│   │   └── User.js                       # Unique lowercase email, select:false password, 10-digit phone
 │   ├── routes/
-│   │   ├── appointmentRoutes.js
-│   │   ├── authRoutes.js
-│   │   └── doctorRoutes.js
-│   ├── utils/cache.js
+│   │   ├── appointmentRoutes.js          # Book, My Appointments, Cancel, Forward-only Status
+│   │   ├── authRoutes.js                 # Register (forced patient) & Login (1h JWT)
+│   │   └── doctorRoutes.js               # Cached GET /doctors + Doctor availability toggle
+│   ├── utils/cache.js                    # node-cache instance (stdTTL: 60)
 │   ├── .env.example
 │   ├── package.json
 │   ├── seed.js
@@ -33,104 +113,76 @@ itue301-exam-d25dce169-C/
 ├── frontend/
 │   ├── src/
 │   │   ├── components/
-│   │   │   ├── AppointmentCard.jsx
-│   │   │   ├── NavBar.jsx
-│   │   │   └── ProtectedRoute.jsx
-│   │   ├── context/AuthContext.jsx
+│   │   │   ├── AppointmentCard.jsx       # Presentational card (DD/MM/YYYY, status pill, VIDEO tag, Cancel)
+│   │   │   ├── NavBar.jsx                # React Router <Link> navigation
+│   │   │   └── ProtectedRoute.jsx        # Token + role route guard
+│   │   ├── context/AuthContext.jsx       # Auth state + JWT expiry check
 │   │   ├── pages/
-│   │   │   ├── BookAppointmentPage.jsx
-│   │   │   ├── DoctorPanel.jsx
-│   │   │   ├── LoginPage.jsx
-│   │   │   └── MyAppointmentsPage.jsx
-│   │   ├── services/api.js
-│   │   ├── App.jsx
+│   │   │   ├── BookAppointmentPage.jsx   # Controlled form + render-derived payable fee
+│   │   │   ├── DoctorPanel.jsx           # Lazy-loaded Doctor Panel + availability toggle
+│   │   │   ├── LoginPage.jsx             # Sign In / Register Patient + demo quick-fill
+│   │   │   └── MyAppointmentsPage.jsx    # Combined status & visit-type filters + in-place cancel
+│   │   ├── services/api.js               # Fetch client with VITE_API_URL & Bearer auth
+│   │   ├── App.jsx                       # Routes + React.lazy + Suspense + ErrorBoundary
 │   │   ├── index.css
 │   │   └── main.jsx
 │   ├── .env.example
 │   ├── index.html
 │   ├── package.json
 │   └── vite.config.js
-├── .gitignore
+├── start.bat                             # 1-click start for backend + frontend
+├── stop.bat                              # 1-click stop for ports 5000 & 5173
 └── README.md
 ```
 
 ---
 
-## 2. MongoDB Setup & Run Instructions
+## Business Rules & Data Design
 
-### Prerequisites
-- Node.js `v18+` (verified on `v24.20.0`) & npm
-- MongoDB running locally on `127.0.0.1:27017` (or a MongoDB Atlas URI)
-
-### Step 1: Configure Environment Variables
-1. Copy `backend/.env.example` to `backend/.env` and set your values:
-   ```env
-   PORT=5000
-   MONGO_URI=mongodb://127.0.0.1:27017/medislot_exam
-   JWT_SECRET=your_jwt_secret_here
-   ```
-2. Copy `frontend/.env.example` to `frontend/.env`:
-   ```env
-   VITE_API_URL=http://localhost:5000
-   ```
-
-### Step 2: Seed MongoDB & Start Backend
-```bash
-cd backend
-npm install
-npm run seed      # Seeds 4 doctors (1 unavailable), patient & doctor accounts, and 3 appointments
-npm start         # Starts Express API on port 5000 (runs: node server.js)
-```
-
-### Step 3: Start Frontend
-```bash
-cd frontend
-npm install
-npm run dev       # Starts Vite dev server on http://localhost:5173
-```
-
-### Seeded Demo Credentials
-- **Patient:** `patient@medislot.com` / `Patient@123` (`role: patient`)
-- **Doctor:** `doctor@medislot.com` / `Doctor@123` (`role: doctor`)
+- **Pricing Rule:** Server computes `fee = consultationFee` for `in-person`, or `Math.round(consultationFee * 0.8)` (20% discount) for `video`, ignoring any fee sent by the client.
+- **Allowed Time Slots:** `09:00`, `09:30`, `10:00`, `10:30`, `11:00`, `11:30`, `12:00`, `12:30`.
+- **Appointment Lifecycle:**
+  - `POST /api/v1/appointments` rejects unavailable doctors (`400`) and non-cancelled double-booked slots (`409`).
+  - `PATCH /api/v1/appointments/:id/cancel` is owner-only (`403` otherwise) and allowed only when `status === 'booked'` (`400` otherwise); cancelled slots become bookable again.
+  - `PATCH /api/v1/appointments/:id/status` enforces strict forward-only transitions: `booked → checked-in → in-consultation → completed`.
 
 ---
 
-## 3. API Endpoints & Richardson Maturity Model
+## REST API & Richardson Maturity Model
 
-### REST Endpoints (`/api/v1`)
 | Method | Endpoint | Access | Purpose |
 | :--- | :--- | :--- | :--- |
-| `POST` | `/api/v1/auth/register` | Public | Register a patient (`bcrypt` hash, forced `role: patient`) |
-| `POST` | `/api/v1/auth/login` | Public | Authenticate user and issue `1h` JWT (`{ id, role }`) |
-| `GET` | `/api/v1/doctors` | Public | List doctors with fees (`node-cache`, `X-Cache: MISS/HIT`) |
-| `PATCH` | `/api/v1/doctors/:id` | Doctor | Toggle/update `isAvailable` and invalidate doctor cache |
-| `POST` | `/api/v1/appointments` | Patient | Validate slot, prevent clash (`409`), compute fee, emit reminder event |
-| `GET` | `/api/v1/appointments/my` | Patient | List logged-in patient appointments sorted newest-first with doctor info |
-| `PATCH` | `/api/v1/appointments/:id/cancel` | Owner only | Cancel a `booked` appointment (`403` if non-owner, `400` if not `booked`) |
-| `PATCH` | `/api/v1/appointments/:id/status` | Doctor | Forward-only status progression (`booked → checked-in → in-consultation → completed`) |
+| `POST` | `/api/v1/auth/register` | Public | Register a patient (`bcrypt` hash, role forced to `patient`) |
+| `POST` | `/api/v1/auth/login` | Public | Verify credentials and return `1h` JWT (`{ id, role }`) |
+| `GET` | `/api/v1/doctors` | Public | List all doctors with `X-Cache: MISS \| HIT` header |
+| `PATCH` | `/api/v1/doctors/:id` | Doctor | Toggle/update `isAvailable` and invalidate `doctors:all` cache |
+| `POST` | `/api/v1/appointments` | Patient | Validate input, check clash, compute fee, save, emit event |
+| `GET` | `/api/v1/appointments/my` | Patient | Fetch logged-in patient bookings sorted newest-first |
+| `PATCH` | `/api/v1/appointments/:id/cancel` | Owner only | Cancel a `booked` appointment (`403` if not owner) |
+| `PATCH` | `/api/v1/appointments/:id/status` | Doctor | Advance appointment to the next clinical status |
 
 ### Richardson Maturity Model
-This API reaches **Richardson Maturity Model Level 2**.
-It exposes distinct resource-oriented URIs (`/api/v1/doctors`, `/api/v1/appointments/my`, `/api/v1/appointments/:id/cancel`) paired with appropriate HTTP methods (`GET`, `POST`, `PATCH`) and semantic status codes (`200`, `201`, `400`, `401`, `403`, `404`, `409`, `500`), without implementing hypermedia controls (HATEOAS) required for Level 3.
+This API achieves **Richardson Maturity Model Level 2**.
+It maps domain resources to plural, resource-oriented URIs (`/api/v1/doctors`, `/api/v1/appointments/my`, `/api/v1/appointments/:id/cancel`) combined with standard HTTP methods (`GET`, `POST`, `PATCH`) and semantic status codes (`200`, `201`, `400`, `401`, `403`, `404`, `409`, `500`), without hypermedia controls (HATEOAS) required for Level 3.
 
 ---
 
-## 4. Task 2: Lazy Loading Bundle Size Comparison
+## Task 2: Lazy Loading Bundle Size Evidence
 
-Measured via `npm run build` (`vite build`, Vite `v5.4.21`):
+Measured with `npm run build` (`vite build`, Vite `v5.4.21`):
 
 | Build Configuration | Main JS Bundle (`dist/assets/index-*.js`) | Main JS Gzip Size | Lazy Chunk (`DoctorPanel-*.js`) |
 | :--- | :--- | :--- | :--- |
-| **Before `React.lazy` (Static Import)** | `187.36 kB` (`index-uA2n3K2_.js`) | `59.52 kB` | None (bundled in main JS) |
+| **Before `React.lazy` (Static Import)** | `187.36 kB` (`index-uA2n3K2_.js`) | `59.52 kB` | None (bundled into main chunk) |
 | **After `React.lazy` + `Suspense`** | `186.16 kB` (`index-BCReloFY.js`) | `59.64 kB` | `3.27 kB` (`1.30 kB` gzip — `DoctorPanel-Ckls8e5a.js`) |
 
-Code splitting moves `DoctorPanel` into a separate `3.27 kB` chunk that is downloaded only when an authenticated `doctor` navigates to `/doctor`.
+Code splitting extracts `DoctorPanel` into a separate `3.27 kB` chunk loaded on demand only when an authenticated `doctor` visits `/doctor`.
 
 ---
 
-## 5. Task 5(b): `GET /api/v1/doctors` Cache Response-Time Comparison
+## Task 5(b): Cache Performance Measurement (`GET /api/v1/doctors`)
 
-Measured across 3 `X-Cache: MISS` requests (cold fetch + after `PATCH /api/v1/doctors/:id` cache invalidations) and 3 consecutive `X-Cache: HIT` requests against local MongoDB:
+Measured across 3 `X-Cache: MISS` requests (cold request + post-`PATCH /api/v1/doctors/:id` invalidations) and 3 consecutive `X-Cache: HIT` requests:
 
 | Sample | Uncached (`X-Cache: MISS`) Server Time | Cached (`X-Cache: HIT`) Server Time | Uncached End-to-End HTTP Time | Cached End-to-End HTTP Time |
 | :--- | :--- | :--- | :--- | :--- |
@@ -139,10 +191,23 @@ Measured across 3 `X-Cache: MISS` requests (cold fetch + after `PATCH /api/v1/do
 | Reading 3 | `3.79 ms` | `1.70 ms` | `5.94 ms` | `4.22 ms` |
 | **Average** | **`5.41 ms`** | **`1.33 ms`** | **`10.02 ms`** | **`7.58 ms`** |
 
-**Interpretation:** Serving `GET /api/v1/doctors` from in-memory `node-cache` cuts average server processing time by ~75% (`5.41 ms` down to `1.33 ms`) because it bypasses MongoDB query execution and document serialization completely.
+**Interpretation:** Serving `GET /api/v1/doctors` from in-memory `node-cache` reduces average server handling time by ~75% (`5.41 ms` down to `1.33 ms`) by skipping MongoDB query execution and BSON-to-JS object deserialization.
 
 ---
 
-## 6. Task 5(d): Multi-Instance Scaling Analysis (3 Instances Behind a Load Balancer)
+## Task 5(c): Non-Blocking EventEmitter Verification
 
-Running 3 backend instances behind a load balancer breaks three in-process assumptions because each process has isolated memory: (1) `node-cache` creates per-instance caches so `PATCH /api/v1/doctors/:id` invalidates only the instance hit, leaving the other 2 serving stale availability until TTL expires — replace with a shared external cache such as **Redis**; (2) an in-process `EventEmitter` loses pending reminder jobs if an instance crashes or restarts before the 2-second delay completes — replace with a durable message broker/queue such as **RabbitMQ** or **BullMQ (Redis)** with background workers; (3) the application-level `findOne` + `create` slot-clash check suffers a race condition when two patients book the same `(doctorId, date, timeSlot)` on different instances at the same moment — enforce uniqueness atomically in MongoDB using a **partial unique index** on `{ doctorId: 1, date: 1, timeSlot: 1 }` with `partialFilterExpression: { status: { $ne: 'cancelled' } }`. Externalizing cache, async queues, and concurrency locks makes every API instance truly **stateless**, allowing horizontal scaling where any instance can handle any request safely.
+Observed server console output confirming `POST /api/v1/appointments` sends its `201` HTTP response immediately before the 2-second simulated SMS reminder finishes:
+
+```text
+[REMINDER] start 2026-12-08T08:07:55.524Z | MS2755138434 | Dr. Priya Shah | 2026-12-13 10:00
+[POST] /api/v1/appointments 201 19.80 ms
+...
+[REMINDER] done 2026-12-08T08:07:57.531Z | MS2755138434
+```
+
+---
+
+## Task 5(d): Multi-Instance Scaling Analysis (3 Instances Behind a Load Balancer)
+
+Running 3 backend instances behind a load balancer breaks three in-process assumptions because each Node process has isolated memory: (1) `node-cache` creates 3 independent caches so `PATCH /api/v1/doctors/:id` invalidates only the instance receiving the request while the other 2 serve stale availability until TTL expires — replace with a shared distributed cache like **Redis**; (2) an in-process `EventEmitter` loses pending 2-second reminder jobs if an instance crashes or restarts — replace with a durable external **message queue/broker** (**RabbitMQ** or **BullMQ/Redis**) consumed by background workers; (3) the application-level `findOne` + `create` clash check suffers a TOCTOU race condition when two patients book the same `(doctorId, date, timeSlot)` on different instances simultaneously — enforce uniqueness atomically in MongoDB via a **partial unique index** (`{ doctorId: 1, date: 1, timeSlot: 1 }`, `partialFilterExpression: { status: { $ne: 'cancelled' } }`). Externalizing cache, queues, and uniqueness constraints keeps every API instance **stateless**, enabling safe horizontal scaling.
