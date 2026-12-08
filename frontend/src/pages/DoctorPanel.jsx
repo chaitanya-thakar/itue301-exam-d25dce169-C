@@ -14,6 +14,15 @@ const WORKFLOW_STEPS = [
   'completed',
 ];
 
+const STATUS_FILTER_OPTIONS = [
+  'All',
+  'booked',
+  'checked-in',
+  'in-consultation',
+  'completed',
+  'cancelled',
+];
+
 const NEXT_STATUS_ACTION = {
   booked: { next: 'checked-in', label: 'Check In' },
   'checked-in': { next: 'in-consultation', label: 'Start Consultation' },
@@ -48,6 +57,8 @@ export default function DoctorPanel() {
   const [error, setError] = useState('');
   const [togglingAvailability, setTogglingAvailability] = useState(false);
   const [updatingApptId, setUpdatingApptId] = useState('');
+  const [statusFilter, setStatusFilter] = useState('All');
+  const [reloadTick, setReloadTick] = useState(0);
 
   useEffect(() => {
     let active = true;
@@ -80,7 +91,7 @@ export default function DoctorPanel() {
     return () => {
       active = false;
     };
-  }, [token, logout, navigate]);
+  }, [token, logout, navigate, reloadTick]);
 
   const handleToggleAvailability = async () => {
     if (!doctorProfile || togglingAvailability) return;
@@ -149,6 +160,14 @@ export default function DoctorPanel() {
     }
   };
 
+  const activeCount = appointments.filter(
+    (a) => a.status !== 'completed' && a.status !== 'cancelled'
+  ).length;
+  const completedCount = appointments.filter((a) => a.status === 'completed').length;
+  const filteredAppointments = appointments.filter(
+    (a) => statusFilter === 'All' || a.status === statusFilter
+  );
+
   return (
     <section aria-labelledby="doctor-panel-heading">
       <div className="page-header">
@@ -162,6 +181,15 @@ export default function DoctorPanel() {
               : `Signed in as ${user?.name || user?.email || 'Doctor'} — Consultation queue.`}
           </p>
         </div>
+
+        <button
+          type="button"
+          className="btn btn-secondary btn-sm"
+          onClick={() => setReloadTick((n) => n + 1)}
+          disabled={loading}
+        >
+          {loading ? 'Refreshing...' : 'Refresh Queue'}
+        </button>
       </div>
 
       <div className="card" style={{ marginBottom: '1.5rem' }}>
@@ -237,8 +265,26 @@ export default function DoctorPanel() {
           <div>
             <h2 style={{ margin: 0, fontSize: '1.1rem' }}>My Patients</h2>
             <p className="page-subtitle">
-              Showing only appointments booked with you ({appointments.length}).
+              Total: {appointments.length} · Active Queue: {activeCount} · Completed: {completedCount}
             </p>
+          </div>
+
+          <div className="form-group" style={{ minWidth: '180px' }}>
+            <label htmlFor="doctor-status-filter" className="form-label">
+              Filter Queue
+            </label>
+            <select
+              id="doctor-status-filter"
+              className="form-control"
+              value={statusFilter}
+              onChange={(e) => setStatusFilter(e.target.value)}
+            >
+              {STATUS_FILTER_OPTIONS.map((opt) => (
+                <option key={opt} value={opt}>
+                  {opt}
+                </option>
+              ))}
+            </select>
           </div>
         </div>
 
@@ -247,11 +293,15 @@ export default function DoctorPanel() {
             <div className="spinner" aria-hidden="true" />
             <p>Loading your patient queue...</p>
           </div>
-        ) : appointments.length === 0 ? (
-          <div className="empty-state">No patients have booked appointments with you yet.</div>
+        ) : filteredAppointments.length === 0 ? (
+          <div className="empty-state">
+            {appointments.length === 0
+              ? 'No patients have booked appointments with you yet.'
+              : 'No patient appointments match the selected status filter.'}
+          </div>
         ) : (
           <div className="cards-grid">
-            {appointments.map((appt) => {
+            {filteredAppointments.map((appt) => {
               const statusStyle = STATUS_COLORS[appt.status] || STATUS_COLORS.cancelled;
               const action = NEXT_STATUS_ACTION[appt.status];
               const patient = appt.patientId || {};

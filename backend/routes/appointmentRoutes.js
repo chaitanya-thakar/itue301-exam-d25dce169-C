@@ -103,6 +103,14 @@ router.post(
 
 router.get('/my', authGuard, authorize('patient'), async (req, res, next) => {
   try {
+    const userExists = await User.exists({ _id: req.user.id });
+    if (!userExists) {
+      return res.status(401).json({
+        success: false,
+        message: 'Session expired. Please log in again.',
+      });
+    }
+
     const appointments = await Appointment.find({ patientId: req.user.id })
       .sort({ date: -1, createdAt: -1 })
       .populate('doctorId', 'name specialization');
@@ -118,6 +126,14 @@ router.get('/my', authGuard, authorize('patient'), async (req, res, next) => {
 
 router.get('/doctor', authGuard, authorize('doctor'), async (req, res, next) => {
   try {
+    const userExists = await User.exists({ _id: req.user.id });
+    if (!userExists) {
+      return res.status(401).json({
+        success: false,
+        message: 'Session expired. Please log in again.',
+      });
+    }
+
     const doctorProfile = await resolveDoctorProfile(req.user.id);
     if (!doctorProfile) {
       return res.status(200).json({

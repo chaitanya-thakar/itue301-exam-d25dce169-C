@@ -681,6 +681,24 @@ select {
   flex-wrap: wrap;
 }
 
+.doctor-row-selectable {
+  width: 100%;
+  cursor: pointer;
+  font: inherit;
+  color: inherit;
+  transition: border-color 0.15s ease, background-color 0.15s ease;
+}
+
+.doctor-row-selectable:hover {
+  border-color: var(--ms-primary-border);
+  background-color: #f0fdfa;
+}
+
+.doctor-row-selectable.selected {
+  border-color: var(--ms-primary);
+  background-color: var(--ms-primary-soft);
+}
+
 .doctor-row-info h3 {
   margin: 0;
   font-size: 1rem;

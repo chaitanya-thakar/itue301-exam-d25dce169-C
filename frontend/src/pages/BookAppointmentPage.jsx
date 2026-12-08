@@ -264,6 +264,12 @@ export default function BookAppointmentPage() {
                 </div>
               )}
 
+              {selectedDoctor && selectedDoctor.isAvailable === false && (
+                <div className="alert alert-error" role="status">
+                  {selectedDoctor.name} is currently unavailable for appointments.
+                </div>
+              )}
+
               <button
                 type="submit"
                 className="btn btn-primary btn-full"
@@ -288,8 +294,18 @@ export default function BookAppointmentPage() {
           ) : (
             <div className="doctor-list">
               {doctors.map((doc) => (
-                <div key={doc._id} className="doctor-row">
-                  <div className="doctor-row-info">
+                <button
+                  key={doc._id}
+                  type="button"
+                  className={`doctor-row doctor-row-selectable ${
+                    doc._id === doctorId ? 'selected' : ''
+                  }`}
+                  onClick={() => {
+                    setDoctorId(doc._id);
+                    setSubmitError('');
+                  }}
+                >
+                  <div className="doctor-row-info" style={{ textAlign: 'left' }}>
                     <h3>{doc.name}</h3>
                     <p>
                       {doc.specialization} · Base ₹{doc.consultationFee}
@@ -302,7 +318,7 @@ export default function BookAppointmentPage() {
                   >
                     {doc.isAvailable ? 'Available' : 'Unavailable'}
                   </span>
-                </div>
+                </button>
               ))}
             </div>
           )}

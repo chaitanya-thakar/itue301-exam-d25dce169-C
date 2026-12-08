@@ -27,6 +27,7 @@ export default function MyAppointmentsPage() {
 
   const [statusFilter, setStatusFilter] = useState('All');
   const [visitTypeFilter, setVisitTypeFilter] = useState('All');
+  const [reloadTick, setReloadTick] = useState(0);
 
   useEffect(() => {
     let active = true;
@@ -59,7 +60,7 @@ export default function MyAppointmentsPage() {
     return () => {
       active = false;
     };
-  }, [token, logout, navigate]);
+  }, [token, logout, navigate, reloadTick]);
 
   const handleCancel = async (appointmentNo) => {
     if (cancellingNo === appointmentNo) return;
@@ -160,8 +161,16 @@ export default function MyAppointmentsPage() {
           </select>
         </div>
 
-        <div className="filter-count" aria-live="polite">
-          Showing {filteredAppointments.length} of {appointments.length}
+        <div className="filter-count" style={{ display: 'flex', alignItems: 'center', gap: '0.6rem' }} aria-live="polite">
+          <span>Showing {filteredAppointments.length} of {appointments.length}</span>
+          <button
+            type="button"
+            className="btn btn-secondary btn-sm"
+            onClick={() => setReloadTick((n) => n + 1)}
+            disabled={loading}
+          >
+            Refresh
+          </button>
         </div>
       </div>
 
@@ -177,8 +186,15 @@ export default function MyAppointmentsPage() {
           <p>Loading your appointments...</p>
         </div>
       ) : error ? (
-        <div className="alert alert-error" role="alert">
-          {error}
+        <div className="alert alert-error" role="alert" style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '1rem' }}>
+          <span>{error}</span>
+          <button
+            type="button"
+            className="btn btn-secondary btn-sm"
+            onClick={() => setReloadTick((n) => n + 1)}
+          >
+            Try Again
+          </button>
         </div>
       ) : filteredAppointments.length === 0 ? (
         <div className="empty-state">
