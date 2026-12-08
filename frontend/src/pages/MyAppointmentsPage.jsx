@@ -1,0 +1,219 @@
+import { useEffect, useState } from 'react';
+import { Link, useNavigate } from 'react-router-dom';
+import AppointmentCard from '../components/AppointmentCard';
+import { useAuth } from '../context/AuthContext';
+import { cancelAppointment, getMyAppointments } from '../services/api';
+
+const STATUS_OPTIONS = [
+  'All',
+  'booked',
+  'checked-in',
+  'in-consultation',
+  'completed',
+  'cancelled',
+];
+
+const VISIT_TYPE_OPTIONS = ['All', 'in-person', 'video'];
+
+export default function MyAppointmentsPage() {
+  const { token, logout } = useAuth();
+  const navigate = useNavigate();
+
+  const [appointments, setAppointments] = useState([]);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState('');
+  const [actionError, setActionError] = useState('');
+
+  const [statusFilter, setStatusFilter] = useState('All');
+  const [visitTypeFilter, setVisitTypeFilter] = useState('All');
+
+  useEffect(() => {
+    let active = true;
+
+    async function fetchAppointments() {
+      setLoading(true);
+      setError('');
+      try {
+        const res = await getMyAppointments(token);
+        const list = Array.isArray(res) ? res : res?.appointments || res?.data || [];
+        if (!active) return;
+        setAppointments(list);
+      } catch (err) {
+        if (!active) return;
+        if (err.status === 401) {
+          logout();
+          navigate('/');
+          return;
+        }
+        setError('Unable to load your appointments. Please try again.');
+      } finally {
+        if (active) {
+          setLoading(false);
+        }
+      }
+    }
+
+    fetchAppointments();
+
+    return () => {
+      active = false;
+    };
+  }, [token, logout, navigate]);
+
+  const handleCancel = async (appointmentNo) => {
+    const target = appointments.find((appt) => appt.appointmentNo === appointmentNo);
+    if (!target || !target._id) return;
+
+    setActionError('');
+
+    try {
+      const res = await cancelAppointment(target._id, token);
+      const updated = res?.appointment || res?.data || res;
+
+      setAppointments((prev) =>
+        prev.map((appt) => {
+          if (appt._id !== target._id) return appt;
+          const preservedDoctor =
+            updated?.doctorId && typeof updated.doctorId === 'object'
+              ? updated.doctorId
+              : appt.doctorId;
+          return {
+            ...appt,
+            ...updated,
+            doctorId: preservedDoctor,
+          };
+        })
+      );
+    } catch (err) {
+      if (err.status === 401) {
+        logout();
+        navigate('/');
+        return;
+      }
+      setActionError(err.message || 'Unable to cancel appointment. Please try again.');
+    }
+  };
+
+  const filteredAppointments = appointments.filter((appt) => {
+    const matchesStatus = statusFilter === 'All' || appt.status === statusFilter;
+    const matchesVisitType =
+      visitTypeFilter === 'All' || appt.visitType === visitTypeFilter;
+    return matchesStatus && matchesVisitType;
+  });
+
+  return (
+    <section aria-labelledby="my-appointments-heading">
+      <div className="page-header">
+        <div>
+          <h1 id="my-appointments-heading" className="page-title">
+            My Appointments
+          </h1>
+          <p className="page-subtitle">
+            View upcoming and past clinic bookings or filter by visit status.
+          </p>
+        </div>
+
+        <Link to="/book" className="btn btn-primary">
+          + Book Appointment
+        </Link>
+      </div>
+
+      <div className="filter-bar" role="region" aria-label="Filter appointments">
+        <div className="form-group filter-field">
+          <label htmlFor="filter-status" className="form-label">
+            Status
+          </label>
+          <select
+            id="filter-status"
+            className="form-control"
+            value={statusFilter}
+            onChange={(e) => setStatusFilter(e.target.value)}
+          >
+            {STATUS_OPTIONS.map((opt) => (
+              <option key={opt} value={opt}>
+                {opt}
+              </option>
+            ))}
+          </select>
+        </div>
+
+        <div className="form-group filter-field">
+          <label htmlFor="filter-visit-type" className="form-label">
+            Visit Type
+          </label>
+          <select
+            id="filter-visit-type"
+            className="form-control"
+            value={visitTypeFilter}
+            onChange={(e) => setVisitTypeFilter(e.target.value)}
+          >
+            {VISIT_TYPE_OPTIONS.map((opt) => (
+              <option key={opt} value={opt}>
+                {opt}
+              </option>
+            ))}
+          </select>
+        </div>
+
+        <div className="filter-count" aria-live="polite">
+          Showing {filteredAppointments.length} of {appointments.length}
+        </div>
+      </div>
+
+      {actionError && (
+        <div className="alert alert-error" role="alert" style={{ marginBottom: '1rem' }}>
+          {actionError}
+        </div>
+      )}
+
+      {loading ? (
+        <div className="loading-state" role="status">
+          <div className="spinner" aria-hidden="true" />
+          <p>Loading your appointments...</p>
+        </div>
+      ) : error ? (
+        <div className="alert alert-error" role="alert">
+          {error}
+        </div>
+      ) : filteredAppointments.length === 0 ? (
+        <div className="empty-state">
+          <p style={{ margin: '0 0 0.75rem', fontWeight: 600, color: 'var(--ms-text)' }}>
+            No appointments match the selected filters.
+          </p>
+          {appointments.length === 0 ? (
+            <Link to="/book" className="btn btn-primary btn-sm">
+              Book your first appointment
+            </Link>
+          ) : (
+            <button
+              type="button"
+              className="btn btn-secondary btn-sm"
+              onClick={() => {
+                setStatusFilter('All');
+                setVisitTypeFilter('All');
+              }}
+            >
+              Reset Filters
+            </button>
+          )}
+        </div>
+      ) : (
+        <div className="cards-grid">
+          {filteredAppointments.map((appt) => (
+            <AppointmentCard
+              key={appt._id || appt.appointmentNo}
+              appointmentNo={appt.appointmentNo}
+              doctorName={appt.doctorId?.name || appt.doctorName || 'Assigned Doctor'}
+              date={appt.date}
+              timeSlot={appt.timeSlot}
+              visitType={appt.visitType}
+              status={appt.status}
+              fee={appt.fee}
+              onCancel={handleCancel}
+            />
+          ))}
+        </div>
+      )}
+    </section>
+  );
+}
