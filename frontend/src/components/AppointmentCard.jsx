@@ -43,15 +43,23 @@ function formatDateUTC(value) {
 export default function AppointmentCard({
   appointmentNo,
   doctorName,
+  specialization,
   date,
   timeSlot,
   visitType,
   status,
   fee,
   onCancel,
+  paymentStatus,
+  transactionId,
+  onJoinVideo,
 }) {
   const statusStyle = STATUS_COLORS[status] || STATUS_COLORS.cancelled;
   const formattedDate = formatDateUTC(date);
+  const canJoinVideo =
+    visitType === 'video' &&
+    ['booked', 'checked-in', 'in-consultation'].includes(status) &&
+    typeof onJoinVideo === 'function';
 
   return (
     <article className="appointment-card" aria-label={`Appointment ${appointmentNo}`}>
@@ -59,10 +67,20 @@ export default function AppointmentCard({
         <div>
           <span className="appointment-no">{appointmentNo}</span>
           <h2 className="appointment-doctor">{doctorName}</h2>
+          {specialization && (
+            <p className="page-subtitle" style={{ fontSize: '0.82rem', marginTop: '0.15rem' }}>
+              {specialization}
+            </p>
+          )}
         </div>
 
         <div className="appointment-badges">
           {visitType === 'video' && <span className="video-tag">VIDEO</span>}
+          {paymentStatus === 'paid' && (
+            <span className="paid-tag" title={transactionId ? `Txn: ${transactionId}` : 'Paid'}>
+              PAID
+            </span>
+          )}
           <span className="status-badge" style={statusStyle}>
             {status}
           </span>
@@ -91,16 +109,34 @@ export default function AppointmentCard({
       </div>
 
       <div className="appointment-card-footer">
-        <span className="fee-display">₹{fee}</span>
-        {status === 'booked' && typeof onCancel === 'function' && (
-          <button
-            type="button"
-            className="btn btn-danger-outline"
-            onClick={() => onCancel(appointmentNo)}
-          >
-            Cancel
-          </button>
-        )}
+        <div style={{ display: 'flex', flexDirection: 'column', gap: '0.15rem' }}>
+          <span className="fee-display">₹{fee}</span>
+          {transactionId && (
+            <span className="meta-label" style={{ fontSize: '0.72rem' }}>
+              Ref: {transactionId}
+            </span>
+          )}
+        </div>
+        <div className="appointment-card-actions">
+          {canJoinVideo && (
+            <button
+              type="button"
+              className="btn btn-primary btn-sm"
+              onClick={onJoinVideo}
+            >
+              Join Video Call
+            </button>
+          )}
+          {status === 'booked' && typeof onCancel === 'function' && (
+            <button
+              type="button"
+              className="btn btn-danger-outline"
+              onClick={() => onCancel(appointmentNo)}
+            >
+              Cancel
+            </button>
+          )}
+        </div>
       </div>
     </article>
   );

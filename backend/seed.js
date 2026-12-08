@@ -131,6 +131,9 @@ async function seed() {
         visitType: 'video',
         fee: 400,
         status: 'booked',
+        paymentStatus: 'paid',
+        paymentMethod: 'upi',
+        transactionId: 'TXN2026001',
       },
       {
         appointmentNo: 'MS20260002',
@@ -141,6 +144,9 @@ async function seed() {
         visitType: 'in-person',
         fee: 600,
         status: 'completed',
+        paymentStatus: 'paid',
+        paymentMethod: 'card',
+        transactionId: 'TXN2026002',
       },
       {
         appointmentNo: 'MS20260003',
@@ -151,6 +157,7 @@ async function seed() {
         visitType: 'in-person',
         fee: 800,
         status: 'cancelled',
+        paymentStatus: 'pending',
       },
       {
         appointmentNo: 'MS20260004',
@@ -161,6 +168,7 @@ async function seed() {
         visitType: 'in-person',
         fee: 800,
         status: 'booked',
+        paymentStatus: 'pending',
       },
       {
         appointmentNo: 'MS20260005',
@@ -171,6 +179,9 @@ async function seed() {
         visitType: 'video',
         fee: 640,
         status: 'checked-in',
+        paymentStatus: 'paid',
+        paymentMethod: 'card',
+        transactionId: 'TXN2026005',
       },
     ]);
 

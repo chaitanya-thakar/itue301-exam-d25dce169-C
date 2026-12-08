@@ -130,4 +130,19 @@ export function updateAppointmentStatus(id, status, token) {
   });
 }
 
+export function payAppointment(id, payload, token) {
+  return request(`/api/v1/appointments/${id}/pay`, {
+    method: 'POST',
+    token,
+    body: payload,
+  });
+}
+
+export function getVideoToken(id, token) {
+  return request(`/api/v1/appointments/${id}/video-token`, {
+    method: 'POST',
+    token,
+  });
+}
+
 export { API_BASE, request };

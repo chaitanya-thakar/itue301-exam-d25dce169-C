@@ -1,8 +1,10 @@
 import { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
+import VideoCallModal from '../components/VideoCallModal';
 import { useAuth } from '../context/AuthContext';
 import {
   getDoctorAppointments,
+  getVideoToken,
   toggleDoctorAvailability,
   updateAppointmentStatus,
 } from '../services/api';
@@ -59,6 +61,7 @@ export default function DoctorPanel() {
   const [updatingApptId, setUpdatingApptId] = useState('');
   const [statusFilter, setStatusFilter] = useState('All');
   const [reloadTick, setReloadTick] = useState(0);
+  const [videoAppt, setVideoAppt] = useState(null);
 
   useEffect(() => {
     let active = true;
@@ -328,6 +331,7 @@ export default function DoctorPanel() {
 
                     <div className="appointment-badges">
                       {appt.visitType === 'video' && <span className="video-tag">VIDEO</span>}
+                      {appt.paymentStatus === 'paid' && <span className="paid-tag">PAID</span>}
                       <span className="status-badge" style={statusStyle}>
                         {appt.status}
                       </span>
@@ -363,16 +367,28 @@ export default function DoctorPanel() {
                           ? 'Visit completed'
                           : 'Cancelled by patient'}
                     </span>
-                    {action && (
-                      <button
-                        type="button"
-                        className="btn btn-primary btn-sm"
-                        disabled={updatingApptId === appt._id}
-                        onClick={() => handleAdvanceStatus(appt, action.next)}
-                      >
-                        {updatingApptId === appt._id ? 'Updating...' : action.label}
-                      </button>
-                    )}
+                    <div className="appointment-card-actions">
+                      {appt.visitType === 'video' &&
+                        ['booked', 'checked-in', 'in-consultation'].includes(appt.status) && (
+                          <button
+                            type="button"
+                            className="btn btn-secondary btn-sm"
+                            onClick={() => setVideoAppt(appt)}
+                          >
+                            Join Video Call
+                          </button>
+                        )}
+                      {action && (
+                        <button
+                          type="button"
+                          className="btn btn-primary btn-sm"
+                          disabled={updatingApptId === appt._id}
+                          onClick={() => handleAdvanceStatus(appt, action.next)}
+                        >
+                          {updatingApptId === appt._id ? 'Updating...' : action.label}
+                        </button>
+                      )}
+                    </div>
                   </div>
                 </article>
               );
@@ -380,6 +396,17 @@ export default function DoctorPanel() {
           </div>
         )}
       </div>
+
+      <VideoCallModal
+        open={Boolean(videoAppt)}
+        appointment={videoAppt}
+        personLabel="Patient"
+        personName={videoAppt?.patientId?.name || 'Patient'}
+        personSub={videoAppt?.patientId?.phone || ''}
+        userName={doctorProfile?.name || user?.name || 'Doctor'}
+        onGetToken={(id) => getVideoToken(id, token)}
+        onClose={() => setVideoAppt(null)}
+      />
     </section>
   );
 }

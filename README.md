@@ -39,7 +39,7 @@ flowchart LR
 | **`start.bat`** | Checks MongoDB, creates `.env` files if missing, starts Backend (`:5000`) & Frontend (`:5173`), and opens `http://localhost:5173` |
 | **`stop.bat`** | Stops processes listening on ports `5000` and `5173` and closes both dev terminal windows |
 
-> **First-time DB seed:** Before opening the app for the first time, run `cd backend && npm run seed` once to populate the 4 doctors, demo accounts, and 3 sample appointments.
+> **First-time DB seed:** Before opening the app for the first time, run `cd backend && npm run seed` once to populate the 4 doctors, 5 demo accounts, and 5 sample appointments.
 
 ---
 
@@ -107,11 +107,11 @@ itue301-exam-d25dce169-C/
 │   │   ├── requestLogger.js              # Global res.on('finish') latency logger
 │   │   └── validateAppointment.js        # Pre-DB ObjectId, UTC date, slot, visitType checks
 │   ├── models/
-│   │   ├── Appointment.js                # Compound indexes + status/slot/visitType enums
+│   │   ├── Appointment.js                # Compound indexes, enums & payment fields
 │   │   ├── Doctor.js                     # Fee bounds (100–5000) + isAvailable flag
 │   │   └── User.js                       # Unique lowercase email, select:false password, 10-digit phone
 │   ├── routes/
-│   │   ├── appointmentRoutes.js          # Book, My Appointments, Cancel, Forward-only Status
+│   │   ├── appointmentRoutes.js          # Book, My/Doctor Queues, Cancel, Status, Pay & Video Token
 │   │   ├── authRoutes.js                 # Register (forced patient) & Login (1h JWT)
 │   │   └── doctorRoutes.js               # Cached GET /doctors + Doctor availability toggle
 │   ├── utils/cache.js                    # node-cache instance (stdTTL: 60)
@@ -122,9 +122,10 @@ itue301-exam-d25dce169-C/
 ├── frontend/
 │   ├── src/
 │   │   ├── components/
-│   │   │   ├── AppointmentCard.jsx       # Presentational card (DD/MM/YYYY, status pill, VIDEO tag, Cancel)
+│   │   │   ├── AppointmentCard.jsx       # Presentational card (DD/MM/YYYY, status pill, VIDEO/PAID tags, Cancel)
 │   │   │   ├── NavBar.jsx                # React Router <Link> navigation
-│   │   │   └── ProtectedRoute.jsx        # Token + role route guard
+│   │   │   ├── ProtectedRoute.jsx        # Token + role route guard
+│   │   │   └── VideoCallModal.jsx        # Interactive video consultation room (Zego / local fallback)
 │   │   ├── context/AuthContext.jsx       # Auth state + JWT expiry check
 │   │   ├── pages/
 │   │   │   ├── BookAppointmentPage.jsx   # Controlled form + render-derived payable fee
@@ -170,10 +171,12 @@ itue301-exam-d25dce169-C/
 | `GET` | `/api/v1/appointments/doctor` | Doctor | List only the logged-in doctor's own patient appointments |
 | `PATCH` | `/api/v1/appointments/:id/cancel` | Owner only | Cancel a `booked` appointment (`403` if not owner) |
 | `PATCH` | `/api/v1/appointments/:id/status` | Doctor (assigned) | Advance own patient appointment to the next clinical status |
+| `POST` | `/api/v1/appointments/:id/pay` | Owner only | Process demo payment (`card`/`upi`/`cash`, `TXN...` ref, optional `402` simulation) |
+| `POST` | `/api/v1/appointments/:id/video-token` | Patient owner / Assigned doctor | Generate video room token (Zego `token04` if secret configured, else `local`) |
 
 ### Richardson Maturity Model
 This API achieves **Richardson Maturity Model Level 2**.
-It maps domain resources to plural, resource-oriented URIs (`/api/v1/doctors`, `/api/v1/appointments/my`, `/api/v1/appointments/:id/cancel`) combined with standard HTTP methods (`GET`, `POST`, `PATCH`) and semantic status codes (`200`, `201`, `400`, `401`, `403`, `404`, `409`, `500`), without hypermedia controls (HATEOAS) required for Level 3.
+It maps domain resources to plural, resource-oriented URIs (`/api/v1/doctors`, `/api/v1/appointments/my`, `/api/v1/appointments/:id/cancel`) combined with standard HTTP methods (`GET`, `POST`, `PATCH`) and semantic status codes (`200`, `201`, `400`, `401`, `402`, `403`, `404`, `409`, `500`), without hypermedia controls (HATEOAS) required for Level 3.
 
 ---
 
@@ -184,9 +187,9 @@ Measured with `npm run build` (`vite build`, Vite `v5.4.21`):
 | Build Configuration | Main JS Bundle (`dist/assets/index-*.js`) | Main JS Gzip Size | Lazy Chunk (`DoctorPanel-*.js`) |
 | :--- | :--- | :--- | :--- |
 | **Before `React.lazy` (Static Import)** | `187.36 kB` (`index-uA2n3K2_.js`) | `59.52 kB` | None (bundled into main chunk) |
-| **After `React.lazy` + `Suspense`** | `187.38 kB` (`index-Cz-JhEz2.js`) | `59.93 kB` | `7.57 kB` (`2.52 kB` gzip — `DoctorPanel-4nHrai5m.js`) |
+| **After `React.lazy` + `Suspense`** | `197.45 kB` (`index-BQrJOq5X.js`) | `62.63 kB` | `8.27 kB` (`2.72 kB` gzip — `DoctorPanel-2nwc4LLB.js`) |
 
-Code splitting extracts `DoctorPanel` into a separate `7.57 kB` chunk loaded on demand only when an authenticated `doctor` visits `/doctor`.
+Code splitting extracts `DoctorPanel` into a separate `8.27 kB` chunk loaded on demand only when an authenticated `doctor` visits `/doctor`.
 
 ---
 

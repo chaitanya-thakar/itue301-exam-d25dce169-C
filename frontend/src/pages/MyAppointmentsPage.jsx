@@ -1,8 +1,9 @@
 import { useEffect, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import AppointmentCard from '../components/AppointmentCard';
+import VideoCallModal from '../components/VideoCallModal';
 import { useAuth } from '../context/AuthContext';
-import { cancelAppointment, getMyAppointments } from '../services/api';
+import { cancelAppointment, getMyAppointments, getVideoToken } from '../services/api';
 
 const STATUS_OPTIONS = [
   'All',
@@ -16,7 +17,7 @@ const STATUS_OPTIONS = [
 const VISIT_TYPE_OPTIONS = ['All', 'in-person', 'video'];
 
 export default function MyAppointmentsPage() {
-  const { token, logout } = useAuth();
+  const { user, token, logout } = useAuth();
   const navigate = useNavigate();
 
   const [appointments, setAppointments] = useState([]);
@@ -24,6 +25,7 @@ export default function MyAppointmentsPage() {
   const [error, setError] = useState('');
   const [actionError, setActionError] = useState('');
   const [cancellingNo, setCancellingNo] = useState('');
+  const [videoAppt, setVideoAppt] = useState(null);
 
   const [statusFilter, setStatusFilter] = useState('All');
   const [visitTypeFilter, setVisitTypeFilter] = useState('All');
@@ -227,16 +229,31 @@ export default function MyAppointmentsPage() {
               key={appt._id || appt.appointmentNo}
               appointmentNo={appt.appointmentNo}
               doctorName={appt.doctorId?.name || appt.doctorName || 'Assigned Doctor'}
+              specialization={appt.doctorId?.specialization}
               date={appt.date}
               timeSlot={appt.timeSlot}
               visitType={appt.visitType}
               status={appt.status}
               fee={appt.fee}
+              paymentStatus={appt.paymentStatus}
+              transactionId={appt.transactionId}
+              onJoinVideo={() => setVideoAppt(appt)}
               onCancel={handleCancel}
             />
           ))}
         </div>
       )}
+
+      <VideoCallModal
+        open={Boolean(videoAppt)}
+        appointment={videoAppt}
+        personLabel="Doctor"
+        personName={videoAppt?.doctorId?.name || 'Assigned Doctor'}
+        personSub={videoAppt?.doctorId?.specialization || ''}
+        userName={user?.name || 'Patient'}
+        onGetToken={(id) => getVideoToken(id, token)}
+        onClose={() => setVideoAppt(null)}
+      />
     </section>
   );
 }

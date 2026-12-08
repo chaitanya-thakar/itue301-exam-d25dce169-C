@@ -72,6 +72,27 @@ const appointmentSchema = new mongoose.Schema(
       },
       default: 'booked',
     },
+    paymentStatus: {
+      type: String,
+      enum: {
+        values: ['pending', 'paid', 'failed'],
+        message: 'Invalid payment status',
+      },
+      default: 'pending',
+    },
+    paymentMethod: {
+      type: String,
+      enum: {
+        values: ['card', 'upi', 'cash', null],
+        message: 'Invalid payment method',
+      },
+      default: null,
+    },
+    transactionId: {
+      type: String,
+      default: null,
+      trim: true,
+    },
   },
   { timestamps: true }
 );

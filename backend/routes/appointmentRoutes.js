@@ -265,4 +265,195 @@ router.patch('/:id/status', authGuard, authorize('doctor'), async (req, res, nex
   }
 });
 
+const VIDEO_JOINABLE_STATUSES = ['booked', 'checked-in', 'in-consultation'];
+
+function generateZegoToken04(appId, userId, secret, effectiveTimeInSeconds = 3600) {
+  const ctime = Math.floor(Date.now() / 1000);
+  const expire = ctime + effectiveTimeInSeconds;
+  const nonce = crypto.randomInt(-2147483648, 2147483647);
+  const payload = JSON.stringify({
+    app_id: Number(appId),
+    user_id: String(userId),
+    nonce,
+    ctime,
+    expire,
+    payload: '',
+  });
+
+  const iv = crypto.randomBytes(8).toString('hex'); // 16 ASCII chars
+  const cipher = crypto.createCipheriv('aes-256-cbc', Buffer.from(secret, 'utf8'), Buffer.from(iv, 'utf8'));
+  const encrypted = Buffer.concat([cipher.update(payload, 'utf8'), cipher.final()]);
+
+  const b1 = Buffer.alloc(8);
+  b1.writeBigInt64BE(BigInt(expire), 0);
+  const b2 = Buffer.alloc(2);
+  b2.writeUInt16BE(iv.length, 0);
+  const b3 = Buffer.alloc(2);
+  b3.writeUInt16BE(encrypted.length, 0);
+
+  return '04' + Buffer.concat([b1, b2, Buffer.from(iv, 'utf8'), b3, encrypted]).toString('base64');
+}
+
+router.post('/:id/pay', authGuard, authorize('patient'), async (req, res, next) => {
+  try {
+    const appointment = await Appointment.findById(req.params.id);
+    if (!appointment) {
+      return res.status(404).json({
+        success: false,
+        message: 'Appointment not found',
+      });
+    }
+
+    if (appointment.patientId.toString() !== req.user.id) {
+      return res.status(403).json({
+        success: false,
+        message: 'You can only pay for your own appointments',
+      });
+    }
+
+    if (appointment.status === 'cancelled') {
+      return res.status(400).json({
+        success: false,
+        message: 'Cannot pay for a cancelled appointment',
+      });
+    }
+
+    if (appointment.paymentStatus === 'paid') {
+      return res.status(400).json({
+        success: false,
+        message: 'Appointment is already paid',
+      });
+    }
+
+    const { method = 'card', cardNumber, fail = false } = req.body || {};
+    if (!['card', 'upi', 'cash'].includes(method)) {
+      return res.status(400).json({
+        success: false,
+        message: 'Payment method must be card, upi, or cash',
+      });
+    }
+
+    if (fail === true) {
+      appointment.paymentStatus = 'failed';
+      appointment.paymentMethod = method;
+      await appointment.save();
+      return res.status(402).json({
+        success: false,
+        message: 'Payment declined by demo gateway. Please retry.',
+      });
+    }
+
+    if (
+      method === 'card' &&
+      cardNumber !== undefined &&
+      String(cardNumber).replace(/\s+/g, '').length < 4
+    ) {
+      return res.status(400).json({
+        success: false,
+        message: 'Please enter a valid card number',
+      });
+    }
+
+    const transactionId = 'TXN' + Date.now().toString().slice(-6) + crypto.randomInt(100, 999);
+    const updated = await Appointment.findOneAndUpdate(
+      { _id: req.params.id, patientId: req.user.id, paymentStatus: { $ne: 'paid' } },
+      { $set: { paymentStatus: 'paid', paymentMethod: method, transactionId } },
+      { new: true }
+    ).populate('doctorId', 'name specialization');
+
+    if (!updated) {
+      return res.status(400).json({
+        success: false,
+        message: 'Appointment is already paid',
+      });
+    }
+
+    return res.status(200).json({
+      success: true,
+      transactionId,
+      appointment: updated,
+    });
+  } catch (err) {
+    return next(err);
+  }
+});
+
+router.post('/:id/video-token', authGuard, async (req, res, next) => {
+  try {
+    const appointment = await Appointment.findById(req.params.id)
+      .populate('doctorId', 'name specialization userId')
+      .populate('patientId', 'name email');
+
+    if (!appointment) {
+      return res.status(404).json({
+        success: false,
+        message: 'Appointment not found',
+      });
+    }
+
+    const isPatientOwner = appointment.patientId?._id?.toString() === req.user.id;
+    let isAssignedDoctor = false;
+    if (req.user.role === 'doctor') {
+      const doctorProfile = await resolveDoctorProfile(req.user.id);
+      isAssignedDoctor =
+        !!doctorProfile && appointment.doctorId?._id?.toString() === doctorProfile._id.toString();
+    }
+
+    if (!isPatientOwner && !isAssignedDoctor) {
+      return res.status(403).json({
+        success: false,
+        message: 'Forbidden: you are not a participant in this video consultation',
+      });
+    }
+
+    if (appointment.visitType !== 'video') {
+      return res.status(400).json({
+        success: false,
+        message: 'Video room is only available for video appointments',
+      });
+    }
+
+    if (!VIDEO_JOINABLE_STATUSES.includes(appointment.status)) {
+      return res.status(400).json({
+        success: false,
+        message: `Cannot join video call for a '${appointment.status}' appointment`,
+      });
+    }
+
+    const appId = Number(process.env.ZEGO_APP_ID);
+    const secret = process.env.ZEGO_SERVER_SECRET || '';
+    const hasZego =
+      Number.isFinite(appId) &&
+      appId > 0 &&
+      secret.length === 32 &&
+      !secret.includes('PASTE_YOUR') &&
+      !secret.includes('replace_with');
+
+    if (hasZego) {
+      const token = generateZegoToken04(appId, req.user.id, secret);
+      return res.status(200).json({
+        success: true,
+        mode: 'zego',
+        appId,
+        roomId: appointment.appointmentNo,
+        userID: req.user.id,
+        userId: req.user.id,
+        token,
+      });
+    }
+
+    return res.status(200).json({
+      success: true,
+      mode: 'local',
+      appId: appId || 'local',
+      roomId: appointment.appointmentNo,
+      userID: req.user.id,
+      userId: req.user.id,
+      token: `local-room-${appointment.appointmentNo}`,
+    });
+  } catch (err) {
+    return next(err);
+  }
+});
+
 module.exports = router;

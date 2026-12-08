@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
-import { bookAppointment, getDoctors } from '../services/api';
+import { bookAppointment, getDoctors, payAppointment } from '../services/api';
 
 const TIME_SLOTS = [
   '09:00',
@@ -36,6 +36,9 @@ export default function BookAppointmentPage() {
   const [submitting, setSubmitting] = useState(false);
   const [submitError, setSubmitError] = useState('');
   const [bookedConfirmation, setBookedConfirmation] = useState(null);
+  const [paymentMethod, setPaymentMethod] = useState('upi');
+  const [paying, setPaying] = useState(false);
+  const [paymentError, setPaymentError] = useState('');
 
   useEffect(() => {
     let active = true;
@@ -64,7 +67,39 @@ export default function BookAppointmentPage() {
 
     loadDoctors();
 
-    return () => {
+    const handleDemoPay = async (simulateFail = false) => {
+    if (!bookedConfirmation?._id || paying) return;
+    setPaying(true);
+    setPaymentError('');
+    try {
+      const res = await payAppointment(
+        bookedConfirmation._id,
+        { method: paymentMethod, fail: simulateFail },
+        token
+      );
+      const updated = res?.appointment || res;
+      setBookedConfirmation((prev) =>
+        prev
+          ? {
+              ...prev,
+              paymentStatus: updated?.paymentStatus || 'paid',
+              transactionId: updated?.transactionId || res?.transactionId || 'PAID',
+            }
+          : prev
+      );
+    } catch (err) {
+      if (err.status === 401) {
+        logout();
+        navigate('/');
+        return;
+      }
+      setPaymentError(err.message || 'Demo payment failed. Try again.');
+    } finally {
+      setPaying(false);
+    }
+  };
+
+  return () => {
       active = false;
     };
   }, []);
@@ -100,13 +135,17 @@ export default function BookAppointmentPage() {
       );
 
       const created = res?.appointment || res?.data || res;
+      setPaymentError('');
       setBookedConfirmation({
+        _id: created?._id,
         appointmentNo: created?.appointmentNo,
         fee: created?.fee ?? payableFee,
         doctorName: selectedDoctor?.name,
         date,
         timeSlot,
         visitType,
+        paymentStatus: created?.paymentStatus || 'pending',
+        transactionId: created?.transactionId || null,
       });
     } catch (err) {
       if (err.status === 401) {
@@ -117,6 +156,38 @@ export default function BookAppointmentPage() {
       setSubmitError(err.message || 'Failed to book appointment. Please try again.');
     } finally {
       setSubmitting(false);
+    }
+  };
+
+  const handleDemoPay = async (simulateFail = false) => {
+    if (!bookedConfirmation?._id || paying) return;
+    setPaying(true);
+    setPaymentError('');
+    try {
+      const res = await payAppointment(
+        bookedConfirmation._id,
+        { method: paymentMethod, fail: simulateFail },
+        token
+      );
+      const updated = res?.appointment || res;
+      setBookedConfirmation((prev) =>
+        prev
+          ? {
+              ...prev,
+              paymentStatus: updated?.paymentStatus || 'paid',
+              transactionId: updated?.transactionId || res?.transactionId || 'PAID',
+            }
+          : prev
+      );
+    } catch (err) {
+      if (err.status === 401) {
+        logout();
+        navigate('/');
+        return;
+      }
+      setPaymentError(err.message || 'Demo payment failed. Try again.');
+    } finally {
+      setPaying(false);
     }
   };
 
@@ -148,12 +219,71 @@ export default function BookAppointmentPage() {
           )}
 
           {bookedConfirmation && (
-            <div className="alert alert-success" role="status" style={{ marginBottom: '1rem' }}>
-              <strong>Appointment Confirmed!</strong> Booking Reference:{' '}
-              <strong>{bookedConfirmation.appointmentNo}</strong>.{' '}
-              <Link to="/my-appointments" style={{ textDecoration: 'underline', fontWeight: 700 }}>
-                View My Appointments
-              </Link>
+            <div style={{ marginBottom: '1rem' }}>
+              <div className="alert alert-success" role="status">
+                <strong>Appointment Confirmed!</strong> Booking Reference:{' '}
+                <strong>{bookedConfirmation.appointmentNo}</strong>.{' '}
+                <Link to="/my-appointments" style={{ textDecoration: 'underline', fontWeight: 700 }}>
+                  View My Appointments
+                </Link>
+              </div>
+
+              {bookedConfirmation._id && (
+                <div className="demo-payment-card" aria-label="Optional demo payment">
+                  <div className="demo-payment-header">
+                    <div>
+                      <strong>Fee Settlement (Optional Demo Payment)</strong>
+                      <p className="muted-subtext" style={{ margin: '0.15rem 0 0' }}>
+                        Amount: ₹{bookedConfirmation.fee} · Status:{' '}
+                        <strong>{bookedConfirmation.paymentStatus}</strong>
+                        {bookedConfirmation.transactionId
+                          ? ` · Txn ${bookedConfirmation.transactionId}`
+                          : ''}
+                      </p>
+                    </div>
+                    {bookedConfirmation.paymentStatus === 'paid' && (
+                      <span className="paid-tag">PAID</span>
+                    )}
+                  </div>
+
+                  {paymentError && (
+                    <div className="alert alert-error" role="alert" style={{ marginTop: '0.6rem' }}>
+                      {paymentError}
+                    </div>
+                  )}
+
+                  {bookedConfirmation.paymentStatus !== 'paid' && (
+                    <div className="demo-payment-controls">
+                      <div className="payment-method-row" role="group" aria-label="Payment method">
+                        {[
+                          { id: 'upi', label: 'UPI' },
+                          { id: 'card', label: 'Card' },
+                          { id: 'cash', label: 'Pay at Clinic' },
+                        ].map((m) => (
+                          <button
+                            key={m.id}
+                            type="button"
+                            className={`btn btn-sm ${
+                              paymentMethod === m.id ? 'btn-primary' : 'btn-secondary'
+                            }`}
+                            onClick={() => setPaymentMethod(m.id)}
+                          >
+                            {m.label}
+                          </button>
+                        ))}
+                      </div>
+                      <button
+                        type="button"
+                        className="btn btn-primary btn-sm"
+                        disabled={paying}
+                        onClick={() => handleDemoPay(false)}
+                      >
+                        {paying ? 'Processing...' : `Pay ₹${bookedConfirmation.fee} Now`}
+                      </button>
+                    </div>
+                  )}
+                </div>
+              )}
             </div>
           )}
 
@@ -326,11 +456,16 @@ export default function BookAppointmentPage() {
                     setBookedConfirmation(null);
                   }}
                 >
-                  <div className="doctor-row-info" style={{ textAlign: 'left' }}>
-                    <h3>{doc.name}</h3>
-                    <p>
-                      {doc.specialization} · Base ₹{doc.consultationFee}
-                    </p>
+                  <div style={{ display: 'flex', alignItems: 'center', gap: '0.75rem' }}>
+                    <span className="doctor-avatar-badge" aria-hidden="true">
+                      {(doc.name || 'DR').replace(/^Dr\.\s*/i, '').slice(0, 2).toUpperCase()}
+                    </span>
+                    <div className="doctor-row-info" style={{ textAlign: 'left' }}>
+                      <h3>{doc.name}</h3>
+                      <p>
+                        {doc.specialization} · Base ₹{doc.consultationFee}
+                      </p>
+                    </div>
                   </div>
                   <span
                     className={`availability-pill ${
